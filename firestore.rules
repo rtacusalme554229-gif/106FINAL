@@ -1,0 +1,837 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ==========================================
+    // COMMON HELPERS
+    // ==========================================
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isCurrentUser(userId) {
+      return signedIn() &&
+        request.auth.uid == userId;
+    }
+
+    function userPath(userId) {
+      return /databases/$(database)/documents/users/$(userId);
+    }
+
+    function hasUserProfile() {
+      return signedIn() &&
+        exists(userPath(request.auth.uid));
+    }
+
+    function hasRole(role) {
+      return hasUserProfile() &&
+        get(userPath(request.auth.uid)).data.role == role;
+    }
+
+    function isDeveloper() {
+      return hasRole('developer');
+    }
+
+    function shopPath(shopId) {
+      return /databases/$(database)/documents/barbershops/$(shopId);
+    }
+
+    function approvedShop(shopId) {
+      return exists(shopPath(shopId)) &&
+        get(shopPath(shopId)).data.approvalStatus == 'approved';
+    }
+
+    function approvedShopOwner(shopId) {
+      return signedIn() &&
+        hasRole('owner') &&
+        request.auth.uid == shopId &&
+        approvedShop(shopId);
+    }
+
+    function assignmentPath(userId) {
+      return /databases/$(database)/documents/managerAssignments/$(userId);
+    }
+
+    function isAssignedManager(shopId) {
+      return signedIn() &&
+        hasRole('customer') &&
+        exists(assignmentPath(request.auth.uid)) &&
+        get(assignmentPath(request.auth.uid)).data.shopId == shopId &&
+        approvedShop(shopId);
+    }
+
+    function canManageAppointments(shopId) {
+      return approvedShopOwner(shopId) ||
+        isAssignedManager(shopId);
+    }
+
+    function servicePath(shopId, serviceId) {
+      return /databases/$(database)/documents/barbershops/$(shopId)/services/$(serviceId);
+    }
+
+    function barberPath(shopId, barberId) {
+      return /databases/$(database)/documents/barbershops/$(shopId)/barbers/$(barberId);
+    }
+
+    // ==========================================
+    // BOOKING RESERVATION HELPERS
+    // ==========================================
+
+    function localTime(t) {
+      return t + duration.value(8, 'h');
+    }
+
+    function pad(n) {
+      return n < 10
+        ? '0' + string(n)
+        : string(n);
+    }
+
+    function dayId(a) {
+      let t = localTime(a.appointmentDateTime);
+
+      return a.barberId + '_' +
+        string(t.year()) +
+        pad(t.month()) +
+        pad(t.day());
+    }
+
+    function dayPath(a) {
+      return /databases/$(database)/documents/barbershops/$(a.shopId)/bookingDays/$(dayId(a));
+    }
+
+    function appointmentPath(id) {
+      return /databases/$(database)/documents/appointments/$(id);
+    }
+
+    function startMinute(a) {
+      let t = localTime(a.appointmentDateTime);
+
+      return t.hours() * 60 + t.minutes();
+    }
+
+    // All possible 15-minute slots in one day.
+
+    function allSlotKeys() {
+      return [
+        '0000', '0015', '0030', '0045',
+        '0100', '0115', '0130', '0145',
+        '0200', '0215', '0230', '0245',
+        '0300', '0315', '0330', '0345',
+        '0400', '0415', '0430', '0445',
+        '0500', '0515', '0530', '0545',
+        '0600', '0615', '0630', '0645',
+        '0700', '0715', '0730', '0745',
+        '0800', '0815', '0830', '0845',
+        '0900', '0915', '0930', '0945',
+        '1000', '1015', '1030', '1045',
+        '1100', '1115', '1130', '1145',
+        '1200', '1215', '1230', '1245',
+        '1300', '1315', '1330', '1345',
+        '1400', '1415', '1430', '1445',
+        '1500', '1515', '1530', '1545',
+        '1600', '1615', '1630', '1645',
+        '1700', '1715', '1730', '1745',
+        '1800', '1815', '1830', '1845',
+        '1900', '1915', '1930', '1945',
+        '2000', '2015', '2030', '2045',
+        '2100', '2115', '2130', '2145',
+        '2200', '2215', '2230', '2245',
+        '2300', '2315', '2330', '2345'
+      ];
+    }
+
+    function validTiming(a) {
+      let t = localTime(a.appointmentDateTime);
+      let s = get(
+        barberPath(a.shopId, a.barberId)
+      ).data.schedule;
+      let m = startMinute(a);
+      let e = m + a.durationMinutes;
+
+      return a.durationMinutes is int &&
+        a.durationMinutes >= 5 &&
+        a.durationMinutes <= 480 &&
+        a.durationMinutes ==
+          get(
+            servicePath(a.shopId, a.serviceId)
+          ).data.durationMinutes &&
+        t.minutes() % 15 == 0 &&
+        t.seconds() == 0 &&
+        t.nanos() == 0 &&
+        a.endDateTime ==
+          a.appointmentDateTime +
+          duration.value(a.durationMinutes, 'm') &&
+        s.workingDays.hasAny([t.dayOfWeek()]) &&
+        m >= s.startMinute &&
+        e <= s.endMinute &&
+        e <= 1440 &&
+        (
+          !s.hasBreak ||
+          e <= s.breakStartMinute ||
+          m >= s.breakEndMinute
+        ) &&
+        a.reservedSlotIds is list &&
+        a.reservedSlotIds.size() ==
+          int((a.durationMinutes + 14) / 15);
+    }
+
+    // Optimized slot validation.
+    // Avoids repeatedly calculating slot times.
+
+    function validSlotValues(a, slots, id) {
+      let keys = a.reservedSlotIds;
+      let count = keys.size();
+      let start = int(startMinute(a) / 15);
+      let expected = allSlotKeys()[start:start + count];
+
+      return count >= 1 &&
+        count <= 32 &&
+        start >= 0 &&
+        start + count <= 96 &&
+        keys == expected &&
+        slots[keys[0]] == id &&
+        (count <= 1 || slots[keys[1]] == id) &&
+        (count <= 2 || slots[keys[2]] == id) &&
+        (count <= 3 || slots[keys[3]] == id) &&
+        (count <= 4 || slots[keys[4]] == id) &&
+        (count <= 5 || slots[keys[5]] == id) &&
+        (count <= 6 || slots[keys[6]] == id) &&
+        (count <= 7 || slots[keys[7]] == id) &&
+        (count <= 8 || slots[keys[8]] == id) &&
+        (count <= 9 || slots[keys[9]] == id) &&
+        (count <= 10 || slots[keys[10]] == id) &&
+        (count <= 11 || slots[keys[11]] == id) &&
+        (count <= 12 || slots[keys[12]] == id) &&
+        (count <= 13 || slots[keys[13]] == id) &&
+        (count <= 14 || slots[keys[14]] == id) &&
+        (count <= 15 || slots[keys[15]] == id) &&
+        (count <= 16 || slots[keys[16]] == id) &&
+        (count <= 17 || slots[keys[17]] == id) &&
+        (count <= 18 || slots[keys[18]] == id) &&
+        (count <= 19 || slots[keys[19]] == id) &&
+        (count <= 20 || slots[keys[20]] == id) &&
+        (count <= 21 || slots[keys[21]] == id) &&
+        (count <= 22 || slots[keys[22]] == id) &&
+        (count <= 23 || slots[keys[23]] == id) &&
+        (count <= 24 || slots[keys[24]] == id) &&
+        (count <= 25 || slots[keys[25]] == id) &&
+        (count <= 26 || slots[keys[26]] == id) &&
+        (count <= 27 || slots[keys[27]] == id) &&
+        (count <= 28 || slots[keys[28]] == id) &&
+        (count <= 29 || slots[keys[29]] == id) &&
+        (count <= 30 || slots[keys[30]] == id) &&
+        (count <= 31 || slots[keys[31]] == id);
+    }
+
+    function reservationCreated(a, id) {
+      let p = dayPath(a);
+
+      return existsAfter(p) &&
+        getAfter(p).data.lastAppointmentId == id &&
+        getAfter(p).data.slots.keys()
+          .hasAll(a.reservedSlotIds) &&
+        (
+          !exists(p) ||
+          !get(p).data.slots.keys()
+            .hasAny(a.reservedSlotIds)
+        );
+    }
+
+    function reservationReleased(a, id) {
+      let p = dayPath(a);
+
+      return exists(p) &&
+        existsAfter(p) &&
+        get(p).data.slots.keys()
+          .hasAll(a.reservedSlotIds) &&
+        getAfter(p).data.lastAppointmentId == id &&
+        !getAfter(p).data.slots.keys()
+          .hasAny(a.reservedSlotIds);
+    }
+
+    function validDayWrite(shopId, day, oldSlots) {
+      let d = request.resource.data;
+      let id = d.lastAppointmentId;
+      let p = appointmentPath(id);
+      let a = getAfter(p).data;
+      let changes = d.slots.diff(oldSlots);
+
+      return d.keys().hasOnly([
+          'ready',
+          'slots',
+          'lastAppointmentId',
+          'updatedAt'
+        ]) &&
+        d.keys().hasAll([
+          'ready',
+          'slots',
+          'lastAppointmentId',
+          'updatedAt'
+        ]) &&
+        d.ready == true &&
+        d.updatedAt == request.time &&
+        d.slots is map &&
+        d.slots.size() <= 96 &&
+        a.shopId == shopId &&
+        dayId(a) == day &&
+        (
+          (
+            !exists(p) &&
+            a.customerId == request.auth.uid &&
+            a.status == 'pending' &&
+            changes.removedKeys().size() == 0 &&
+            changes.changedKeys().size() == 0 &&
+            changes.addedKeys() ==
+              a.reservedSlotIds.toSet() &&
+            validSlotValues(a, d.slots, id)
+          ) ||
+          (
+            exists(p) &&
+            get(p).data.status == 'pending' &&
+            (
+              (
+                a.status == 'cancelled' &&
+                a.customerId == request.auth.uid
+              ) ||
+              (
+                a.status == 'rejected' &&
+                canManageAppointments(shopId)
+              )
+            ) &&
+            changes.addedKeys().size() == 0 &&
+            changes.changedKeys().size() == 0 &&
+            changes.removedKeys() ==
+              a.reservedSlotIds.toSet() &&
+            validSlotValues(a, oldSlots, id)
+          )
+        );
+    }
+
+    // ==========================================
+    // USER ACCOUNTS
+    // ==========================================
+
+    match /users/{userId} {
+
+      allow read: if isCurrentUser(userId);
+
+      allow create: if isCurrentUser(userId) &&
+        request.resource.data.keys().hasOnly([
+          'uid',
+          'fullName',
+          'email',
+          'role',
+          'approvalStatus',
+          'createdAt'
+        ]) &&
+        request.resource.data.keys().hasAll([
+          'uid',
+          'fullName',
+          'email',
+          'role',
+          'approvalStatus',
+          'createdAt'
+        ]) &&
+        request.resource.data.uid == userId &&
+        request.resource.data.email ==
+          request.auth.token.email &&
+        request.resource.data.fullName is string &&
+        request.resource.data.fullName.size() > 0 &&
+        request.resource.data.fullName.size() <= 100 &&
+        request.resource.data.role in [
+          'customer',
+          'owner'
+        ] &&
+        request.resource.data.approvalStatus ==
+          (
+            request.resource.data.role == 'owner'
+              ? 'pending'
+              : 'not_required'
+          ) &&
+        request.resource.data.createdAt ==
+          request.time;
+
+      allow update: if isCurrentUser(userId) &&
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['fullName']) &&
+        request.resource.data.fullName is string &&
+        request.resource.data.fullName.size() > 0 &&
+        request.resource.data.fullName.size() <= 100;
+
+      allow delete: if false;
+    }
+
+    // ==========================================
+    // MANAGER ASSIGNMENTS
+    // ==========================================
+
+    match /managerAssignments/{managerId} {
+
+      allow get, list: if
+        isCurrentUser(managerId) ||
+        (
+          signedIn() &&
+          hasRole('owner') &&
+          resource.data.ownerId ==
+            request.auth.uid
+        );
+
+      allow create: if signedIn() &&
+        hasRole('owner') &&
+        request.resource.data.keys().hasOnly([
+          'managerId',
+          'shopId',
+          'ownerId',
+          'createdAt'
+        ]) &&
+        request.resource.data.keys().hasAll([
+          'managerId',
+          'shopId',
+          'ownerId',
+          'createdAt'
+        ]) &&
+        request.resource.data.managerId ==
+          managerId &&
+        request.resource.data.shopId ==
+          request.auth.uid &&
+        request.resource.data.ownerId ==
+          request.auth.uid &&
+        managerId != request.auth.uid &&
+        approvedShopOwner(request.auth.uid) &&
+        exists(userPath(managerId)) &&
+        get(userPath(managerId)).data.role ==
+          'customer' &&
+        request.resource.data.createdAt ==
+          request.time;
+
+      allow update: if false;
+
+      allow delete: if signedIn() &&
+        hasRole('owner') &&
+        resource.data.ownerId ==
+          request.auth.uid;
+    }
+
+    // ==========================================
+    // APPOINTMENTS
+    // ==========================================
+
+    match /appointments/{appointmentId} {
+
+      function ownsAppointment() {
+        return signedIn() &&
+          resource.data.customerId ==
+            request.auth.uid;
+      }
+
+      function validAppointment() {
+        let data = request.resource.data;
+
+        return data.keys().hasOnly([
+          'customerId',
+          'shopId',
+          'shopName',
+          'serviceId',
+          'serviceName',
+          'barberId',
+          'barberName',
+          'appointmentDateTime',
+          'durationMinutes',
+          'endDateTime',
+          'reservedSlotIds',
+          'price',
+          'status',
+          'createdAt'
+        ]) &&
+        data.keys().hasAll([
+          'customerId',
+          'shopId',
+          'shopName',
+          'serviceId',
+          'serviceName',
+          'barberId',
+          'barberName',
+          'appointmentDateTime',
+          'durationMinutes',
+          'endDateTime',
+          'reservedSlotIds',
+          'price',
+          'status',
+          'createdAt'
+        ]) &&
+        data.customerId == request.auth.uid &&
+        data.shopId is string &&
+        data.shopId.size() > 0 &&
+        data.serviceId is string &&
+        data.serviceId.size() > 0 &&
+        data.barberId is string &&
+        data.barberId.size() > 0 &&
+        data.appointmentDateTime is timestamp &&
+        data.appointmentDateTime > request.time &&
+        data.endDateTime is timestamp &&
+        data.price is number &&
+        data.price > 0 &&
+        data.status == 'pending' &&
+        data.createdAt == request.time &&
+        approvedShop(data.shopId) &&
+        exists(
+          servicePath(data.shopId, data.serviceId)
+        ) &&
+        exists(
+          barberPath(data.shopId, data.barberId)
+        ) &&
+        get(
+          barberPath(data.shopId, data.barberId)
+        ).data.isActive == true &&
+        data.price == get(
+          servicePath(data.shopId, data.serviceId)
+        ).data.price &&
+        data.shopName == get(
+          shopPath(data.shopId)
+        ).data.shopName &&
+        data.serviceName == get(
+          servicePath(data.shopId, data.serviceId)
+        ).data.name &&
+        data.barberName == get(
+          barberPath(data.shopId, data.barberId)
+        ).data.name;
+      }
+
+      allow get, list: if
+        ownsAppointment() ||
+        (
+          signedIn() &&
+          canManageAppointments(
+            resource.data.shopId
+          )
+        );
+
+      allow create: if hasRole('customer') &&
+        validAppointment() &&
+        validTiming(request.resource.data) &&
+        reservationCreated(
+          request.resource.data,
+          appointmentId
+        );
+
+      allow update: if
+        (
+          ownsAppointment() &&
+          resource.data.status == 'pending' &&
+          request.resource.data.status ==
+            'cancelled' &&
+          reservationReleased(
+            resource.data,
+            appointmentId
+          ) &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['status'])
+        ) ||
+        (
+          signedIn() &&
+          canManageAppointments(
+            resource.data.shopId
+          ) &&
+          resource.data.status == 'pending' &&
+          request.resource.data.status in [
+            'approved',
+            'rejected'
+          ] &&
+          (
+            request.resource.data.status ==
+              'approved' ||
+            reservationReleased(
+              resource.data,
+              appointmentId
+            )
+          ) &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['status'])
+        );
+
+      allow delete: if false;
+    }
+
+    // ==========================================
+    // BARBERSHOPS
+    // ==========================================
+
+    match /barbershops/{shopId} {
+
+      function ownsShop() {
+        return signedIn() &&
+          resource.data.ownerId ==
+            request.auth.uid;
+      }
+
+      allow get, list: if
+        (
+          signedIn() &&
+          resource.data.approvalStatus ==
+            'approved'
+        ) ||
+        ownsShop() ||
+        isDeveloper();
+
+      allow create: if hasRole('owner') &&
+        shopId == request.auth.uid &&
+        request.resource.data.keys().hasOnly([
+          'ownerId',
+          'shopName',
+          'location',
+          'description',
+          'contactNumber',
+          'approvalStatus',
+          'createdAt'
+        ]) &&
+        request.resource.data.keys().hasAll([
+          'ownerId',
+          'shopName',
+          'location',
+          'description',
+          'contactNumber',
+          'approvalStatus',
+          'createdAt'
+        ]) &&
+        request.resource.data.ownerId ==
+          request.auth.uid &&
+        request.resource.data.shopName is string &&
+        request.resource.data.shopName.size() >= 3 &&
+        request.resource.data.shopName.size() <= 100 &&
+        request.resource.data.location is string &&
+        request.resource.data.location.size() >= 5 &&
+        request.resource.data.location.size() <= 200 &&
+        request.resource.data.description is string &&
+        request.resource.data.description.size() > 0 &&
+        request.resource.data.description.size() <= 1000 &&
+        request.resource.data.contactNumber is string &&
+        request.resource.data.contactNumber.size() >= 7 &&
+        request.resource.data.contactNumber.size() <= 20 &&
+        request.resource.data.approvalStatus ==
+          'pending' &&
+        request.resource.data.createdAt ==
+          request.time;
+
+      allow update: if isDeveloper() &&
+        resource.data.approvalStatus ==
+          'pending' &&
+        request.resource.data.approvalStatus in [
+          'approved',
+          'rejected'
+        ] &&
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly([
+            'approvalStatus'
+          ]);
+
+      allow delete: if false;
+
+      // ========================================
+      // BOOKING DAYS
+      // ========================================
+
+      match /bookingDays/{day} {
+
+        allow get: if signedIn() &&
+          approvedShop(shopId);
+
+        allow create: if signedIn() &&
+          approvedShop(shopId) &&
+          validDayWrite(shopId, day, {});
+
+        allow update: if signedIn() &&
+          approvedShop(shopId) &&
+          validDayWrite(
+            shopId,
+            day,
+            resource.data.slots
+          );
+
+        allow delete, list: if false;
+      }
+
+      // ========================================
+      // SERVICES
+      // ========================================
+
+      match /services/{serviceId} {
+
+        function validService() {
+          return request.resource.data.keys().hasOnly([
+            'name',
+            'description',
+            'price',
+            'durationMinutes',
+            'createdAt'
+          ]) &&
+          request.resource.data.keys().hasAll([
+            'name',
+            'description',
+            'price',
+            'durationMinutes',
+            'createdAt'
+          ]) &&
+          request.resource.data.name is string &&
+          request.resource.data.name.size() > 0 &&
+          request.resource.data.name.size() <= 100 &&
+          request.resource.data.description is string &&
+          request.resource.data.description.size() <= 500 &&
+          request.resource.data.price is number &&
+          request.resource.data.price > 0 &&
+          request.resource.data.price <= 100000 &&
+          request.resource.data.durationMinutes is int &&
+          request.resource.data.durationMinutes >= 5 &&
+          request.resource.data.durationMinutes <= 480;
+        }
+
+        allow get, list: if signedIn() &&
+          approvedShop(shopId);
+
+        allow create: if
+          approvedShopOwner(shopId) &&
+          validService() &&
+          request.resource.data.createdAt ==
+            request.time;
+
+        allow update: if
+          approvedShopOwner(shopId) &&
+          validService() &&
+          request.resource.data.createdAt ==
+            resource.data.createdAt;
+
+        allow delete: if
+          approvedShopOwner(shopId);
+      }
+
+      // ========================================
+      // BARBERS AND WORKING SCHEDULES
+      // ========================================
+
+      match /barbers/{barberId} {
+
+        function validSchedule(schedule) {
+          return schedule is map &&
+            schedule.keys().hasOnly([
+              'workingDays',
+              'startMinute',
+              'endMinute',
+              'hasBreak',
+              'breakStartMinute',
+              'breakEndMinute'
+            ]) &&
+            schedule.keys().hasAll([
+              'workingDays',
+              'startMinute',
+              'endMinute',
+              'hasBreak',
+              'breakStartMinute',
+              'breakEndMinute'
+            ]) &&
+            schedule.workingDays is list &&
+            schedule.workingDays.size() >= 1 &&
+            schedule.workingDays.size() <= 7 &&
+            schedule.workingDays.hasOnly([
+              1, 2, 3, 4, 5, 6, 7
+            ]) &&
+            schedule.startMinute is int &&
+            schedule.endMinute is int &&
+            schedule.startMinute >= 0 &&
+            schedule.endMinute <= 1440 &&
+            schedule.startMinute <
+              schedule.endMinute &&
+            schedule.startMinute % 15 == 0 &&
+            schedule.endMinute % 15 == 0 &&
+            schedule.hasBreak is bool &&
+            schedule.breakStartMinute is int &&
+            schedule.breakEndMinute is int &&
+            schedule.breakStartMinute >= 0 &&
+            schedule.breakEndMinute <= 1440 &&
+            schedule.breakStartMinute % 15 == 0 &&
+            schedule.breakEndMinute % 15 == 0 &&
+            (
+              schedule.hasBreak == false ||
+              (
+                schedule.startMinute <
+                  schedule.breakStartMinute &&
+                schedule.breakStartMinute <
+                  schedule.breakEndMinute &&
+                schedule.breakEndMinute <
+                  schedule.endMinute
+              )
+            );
+        }
+
+        function validBarber() {
+          return request.resource.data.keys().hasOnly([
+            'name',
+            'specialization',
+            'isActive',
+            'createdAt',
+            'schedule'
+          ]) &&
+          request.resource.data.keys().hasAll([
+            'name',
+            'specialization',
+            'isActive',
+            'createdAt'
+          ]) &&
+          request.resource.data.name is string &&
+          request.resource.data.name.size() > 0 &&
+          request.resource.data.name.size() <= 100 &&
+          request.resource.data.specialization is string &&
+          request.resource.data.specialization.size() <= 150 &&
+          request.resource.data.isActive is bool &&
+          (
+            !request.resource.data.keys()
+              .hasAny(['schedule']) ||
+            validSchedule(
+              request.resource.data.schedule
+            )
+          );
+        }
+
+        allow get, list: if
+          approvedShopOwner(shopId) ||
+          (
+            signedIn() &&
+            approvedShop(shopId) &&
+            resource.data.isActive == true
+          );
+
+        allow create: if
+          approvedShopOwner(shopId) &&
+          validBarber() &&
+          request.resource.data.isActive == true &&
+          request.resource.data.createdAt ==
+            request.time;
+
+        allow update: if
+          approvedShopOwner(shopId) &&
+          validBarber() &&
+          request.resource.data.createdAt ==
+            resource.data.createdAt &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly([
+              'name',
+              'specialization',
+              'isActive',
+              'schedule'
+            ]);
+
+        allow delete: if
+          approvedShopOwner(shopId);
+      }
+    }
+
+    // ==========================================
+    // DEFAULT DENY
+    // ==========================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

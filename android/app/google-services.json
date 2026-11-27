@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "967174768111",
+    "project_id": "trimly-786ae",
+    "storage_bucket": "trimly-786ae.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:967174768111:android:7204ae23141feba894221a",
+        "android_client_info": {
+          "package_name": "com.example.trimly"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB1NCMbALDzFDzj-lLRIhK1t8TZ_U4c6TI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
