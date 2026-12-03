@@ -1,16 +1,11 @@
-
 class BookingInterval {
   final DateTime start;
   final DateTime end;
 
-  const BookingInterval({
-    required this.start,
-    required this.end,
-  });
+  const BookingInterval({required this.start, required this.end});
 
   bool overlaps(BookingInterval other) {
-    return start.isBefore(other.end) &&
-        end.isAfter(other.start);
+    return start.isBefore(other.end) && end.isAfter(other.start);
   }
 }
 
@@ -24,8 +19,7 @@ class BookingAvailability {
     required List<BookingInterval> occupiedIntervals,
     DateTime? currentTime,
   }) {
-    if (schedule == null ||
-        serviceDurationMinutes <= 0) {
+    if (schedule == null || serviceDurationMinutes <= 0) {
       return [];
     }
 
@@ -37,9 +31,7 @@ class BookingAvailability {
       return [];
     }
 
-    final workingDays = rawDays
-        .whereType<int>()
-        .toSet();
+    final workingDays = rawDays.whereType<int>().toSet();
 
     if (!workingDays.contains(date.weekday)) {
       return [];
@@ -52,20 +44,15 @@ class BookingAvailability {
       return [];
     }
 
-    if (opening < 0 ||
-        closing > 1440 ||
-        opening >= closing) {
+    if (opening < 0 || closing > 1440 || opening >= closing) {
       return [];
     }
 
-    final hasBreak =
-        schedule['hasBreak'] == true;
+    final hasBreak = schedule['hasBreak'] == true;
 
-    final breakStart =
-        schedule['breakStartMinute'] as int? ?? 0;
+    final breakStart = schedule['breakStartMinute'] as int? ?? 0;
 
-    final breakEnd =
-        schedule['breakEndMinute'] as int? ?? 0;
+    final breakEnd = schedule['breakEndMinute'] as int? ?? 0;
 
     final results = <DateTime>[];
 
@@ -80,36 +67,27 @@ class BookingAvailability {
         date.day,
       ).add(Duration(minutes: minute));
 
-      final end = start.add(
-        Duration(minutes: serviceDurationMinutes),
-      );
+      final end = start.add(Duration(minutes: serviceDurationMinutes));
 
       if (!start.isAfter(now)) {
         continue;
       }
 
       if (hasBreak) {
-        final startsBeforeBreak =
-            minute < breakEnd;
+        final startsBeforeBreak = minute < breakEnd;
 
         final endsAfterBreakStarts =
-            minute + serviceDurationMinutes >
-                breakStart;
+            minute + serviceDurationMinutes > breakStart;
 
-        if (startsBeforeBreak &&
-            endsAfterBreakStarts) {
+        if (startsBeforeBreak && endsAfterBreakStarts) {
           continue;
         }
       }
 
-      final requestedInterval = BookingInterval(
-        start: start,
-        end: end,
-      );
+      final requestedInterval = BookingInterval(start: start, end: end);
 
       final conflicts = occupiedIntervals.any(
-        (occupied) =>
-            requestedInterval.overlaps(occupied),
+        (occupied) => requestedInterval.overlaps(occupied),
       );
 
       if (!conflicts) {
@@ -130,36 +108,25 @@ class BookingAvailability {
 
     final intervals = <DateTime>[];
 
-    final end = start.add(
-      Duration(minutes: durationMinutes),
-    );
+    final end = start.add(Duration(minutes: durationMinutes));
 
     var cursor = start;
 
     while (cursor.isBefore(end)) {
       intervals.add(cursor);
 
-      cursor = cursor.add(
-        const Duration(
-          minutes: slotIntervalMinutes,
-        ),
-      );
+      cursor = cursor.add(const Duration(minutes: slotIntervalMinutes));
     }
 
     return intervals;
   }
 
   static String formatTime(DateTime dateTime) {
-    final hour = dateTime.hour % 12 == 0
-        ? 12
-        : dateTime.hour % 12;
+    final hour = dateTime.hour % 12 == 0 ? 12 : dateTime.hour % 12;
 
-    final minute = dateTime.minute
-        .toString()
-        .padLeft(2, '0');
+    final minute = dateTime.minute.toString().padLeft(2, '0');
 
-    final period =
-        dateTime.hour >= 12 ? 'PM' : 'AM';
+    final period = dateTime.hour >= 12 ? 'PM' : 'AM';
 
     return '$hour:$minute $period';
   }

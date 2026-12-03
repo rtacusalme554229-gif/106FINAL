@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../controllers/shop_registration_controller.dart';
@@ -8,12 +7,10 @@ class ShopRegistrationScreen extends StatefulWidget {
   const ShopRegistrationScreen({super.key});
 
   @override
-  State<ShopRegistrationScreen> createState() =>
-      _ShopRegistrationScreenState();
+  State<ShopRegistrationScreen> createState() => _ShopRegistrationScreenState();
 }
 
-class _ShopRegistrationScreenState
-    extends State<ShopRegistrationScreen> {
+class _ShopRegistrationScreenState extends State<ShopRegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
 
   final _shopNameController = TextEditingController();
@@ -21,8 +18,7 @@ class _ShopRegistrationScreenState
   final _descriptionController = TextEditingController();
   final _contactController = TextEditingController();
 
-  final ShopRegistrationController _controller =
-      ShopRegistrationController();
+  final ShopRegistrationController _controller = ShopRegistrationController();
 
   bool _isSubmitting = false;
 
@@ -88,9 +84,7 @@ class _ShopRegistrationScreenState
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            error.toString().replaceFirst('Exception: ', ''),
-          ),
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
           backgroundColor: Colors.red,
         ),
       );
@@ -120,19 +114,11 @@ class _ShopRegistrationScreenState
         keyboardType: keyboardType,
         decoration: InputDecoration(
           labelText: label,
-          prefixIcon: Icon(
-            icon,
-            color: AppColors.primary,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          prefixIcon: Icon(icon, color: AppColors.primary),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(
-              color: AppColors.primary,
-              width: 2,
-            ),
+            borderSide: const BorderSide(color: AppColors.primary, width: 2),
           ),
         ),
         validator: validator,
@@ -155,8 +141,7 @@ class _ShopRegistrationScreenState
           child: Form(
             key: _formKey,
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Icon(
                   Icons.storefront_outlined,
@@ -196,8 +181,7 @@ class _ShopRegistrationScreenState
                   validator: (value) {
                     final text = value?.trim() ?? '';
 
-                    if (text.length < 3 ||
-                        text.length > 100) {
+                    if (text.length < 3 || text.length > 100) {
                       return 'Enter 3 to 100 characters';
                     }
                     return null;
@@ -211,8 +195,7 @@ class _ShopRegistrationScreenState
                   validator: (value) {
                     final text = value?.trim() ?? '';
 
-                    if (text.length < 5 ||
-                        text.length > 200) {
+                    if (text.length < 5 || text.length > 200) {
                       return 'Enter 5 to 200 characters';
                     }
                     return null;
@@ -227,8 +210,7 @@ class _ShopRegistrationScreenState
                   validator: (value) {
                     final text = value?.trim() ?? '';
 
-                    if (!RegExp(r'^[0-9+() -]{7,20}$')
-                        .hasMatch(text)) {
+                    if (!RegExp(r'^[0-9+() -]{7,20}$').hasMatch(text)) {
                       return 'Enter a valid contact number';
                     }
                     return null;
@@ -243,8 +225,7 @@ class _ShopRegistrationScreenState
                   validator: (value) {
                     final text = value?.trim() ?? '';
 
-                    if (text.isEmpty ||
-                        text.length > 1000) {
+                    if (text.isEmpty || text.length > 1000) {
                       return 'Enter 1 to 1000 characters';
                     }
                     return null;
@@ -257,15 +238,12 @@ class _ShopRegistrationScreenState
                   width: double.infinity,
                   height: 54,
                   child: ElevatedButton(
-                    onPressed: _isSubmitting
-                        ? null
-                        : _submitRegistration,
+                    onPressed: _isSubmitting ? null : _submitRegistration,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                     child: _isSubmitting

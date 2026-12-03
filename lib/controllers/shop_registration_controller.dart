@@ -1,10 +1,8 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class ShopRegistrationController {
-  final FirebaseFirestore _firestore =
-      FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
@@ -42,38 +40,29 @@ class ShopRegistrationController {
     final phone = contactNumber.trim();
 
     if (name.length < 3 || name.length > 100) {
-      throw Exception(
-        'Shop name must contain 3 to 100 characters.',
-      );
+      throw Exception('Shop name must contain 3 to 100 characters.');
     }
 
     if (address.length < 5 || address.length > 200) {
-      throw Exception(
-        'Please enter a valid shop address.',
-      );
+      throw Exception('Please enter a valid shop address.');
     }
 
     if (details.isEmpty || details.length > 1000) {
-      throw Exception(
-        'Description must contain 1 to 1000 characters.',
-      );
+      throw Exception('Description must contain 1 to 1000 characters.');
     }
 
     if (!RegExp(r'^[0-9+() -]{7,20}$').hasMatch(phone)) {
-      throw Exception(
-        'Please enter a valid contact number.',
-      );
+      throw Exception('Please enter a valid contact number.');
     }
 
     // Check the account role.
-    final userDocument =
-        await _firestore.collection('users').doc(user.uid).get();
+    final userDocument = await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .get();
 
-    if (!userDocument.exists ||
-        userDocument.data()?['role'] != 'owner') {
-      throw Exception(
-        'Only registered shop owners can create a barbershop.',
-      );
+    if (!userDocument.exists || userDocument.data()?['role'] != 'owner') {
+      throw Exception('Only registered shop owners can create a barbershop.');
     }
 
     // Prevent duplicate shop registrations by this owner.
@@ -84,15 +73,10 @@ class ShopRegistrationController {
         .get();
 
     if (existingShops.docs.isNotEmpty) {
-      throw Exception(
-        'You already have a registered barbershop.',
-      );
+      throw Exception('You already have a registered barbershop.');
     }
 
-    await _firestore
-        .collection('barbershops')
-        .doc(user.uid)
-        .set({
+    await _firestore.collection('barbershops').doc(user.uid).set({
       'ownerId': user.uid,
       'shopName': name,
       'location': address,

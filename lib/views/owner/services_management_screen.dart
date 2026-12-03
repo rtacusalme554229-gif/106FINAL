@@ -1,9 +1,10 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../controllers/service_management_controller.dart';
 import '../../utils/app_colors.dart';
+import '../../widgets/service_image.dart';
+import 'service_photo_screen.dart';
 
 class ServicesManagementScreen extends StatefulWidget {
   const ServicesManagementScreen({super.key});
@@ -13,13 +14,10 @@ class ServicesManagementScreen extends StatefulWidget {
       _ServicesManagementScreenState();
 }
 
-class _ServicesManagementScreenState
-    extends State<ServicesManagementScreen> {
-  final ServiceManagementController _controller =
-      ServiceManagementController();
+class _ServicesManagementScreenState extends State<ServicesManagementScreen> {
+  final _controller = ServiceManagementController();
 
-  late final Stream<QuerySnapshot<Map<String, dynamic>>>
-      _servicesStream;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _servicesStream;
 
   @override
   void initState() {
@@ -30,14 +28,11 @@ class _ServicesManagementScreenState
   void _showMessage(String message) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  // ==========================================
   // ADD OR EDIT SERVICE
-  // ==========================================
 
   Future<void> _openServiceForm({
     String? serviceId,
@@ -46,13 +41,11 @@ class _ServicesManagementScreenState
     final result = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) {
-        return _ServiceFormDialog(
-          controller: _controller,
-          serviceId: serviceId,
-          existing: existing,
-        );
-      },
+      builder: (_) => _ServiceFormDialog(
+        controller: _controller,
+        serviceId: serviceId,
+        existing: existing,
+      ),
     );
 
     if (!mounted) return;
@@ -66,59 +59,38 @@ class _ServicesManagementScreenState
     }
   }
 
-  // ==========================================
   // DELETE SERVICE
-  // ==========================================
 
-  Future<void> _deleteService(
-    String serviceId,
-    String serviceName,
-  ) async {
+  Future<void> _deleteService(String serviceId, String serviceName) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Delete Service?'),
-          content: Text(
-            'Are you sure you want to delete "$serviceName"?',
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Service?'),
+        content: Text('Are you sure you want to delete "$serviceName"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, true);
-              },
-              child: const Text(
-                'Delete',
-                style: TextStyle(color: Colors.red),
-              ),
-            ),
-          ],
-        );
-      },
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
     );
 
     if (confirmed != true || !mounted) return;
 
     try {
       await _controller.deleteService(serviceId);
-
       _showMessage('Service deleted successfully!');
     } catch (error) {
-      _showMessage(
-        'Failed to delete service: $error',
-      );
+      _showMessage('Failed to delete service: $error');
     }
   }
 
-  // ==========================================
   // EMPTY STATE
-  // ==========================================
 
   Widget _buildEmptyState() {
     return const Center(
@@ -127,11 +99,7 @@ class _ServicesManagementScreenState
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.content_cut,
-              size: 80,
-              color: AppColors.primary,
-            ),
+            Icon(Icons.content_cut, size: 80, color: AppColors.primary),
             SizedBox(height: 20),
             Text(
               'No Services Yet',
@@ -152,33 +120,23 @@ class _ServicesManagementScreenState
     );
   }
 
-  // ==========================================
   // SERVICE CARD
-  // ==========================================
 
   Widget _buildServiceCard(
     QueryDocumentSnapshot<Map<String, dynamic>> document,
   ) {
     final service = document.data();
 
-    final name =
-        service['name'] as String? ?? 'Unnamed Service';
-
-    final description =
-        service['description'] as String? ?? '';
-
-    final price =
-        (service['price'] as num?)?.toDouble() ?? 0;
-
-    final duration =
-        (service['durationMinutes'] as num?)?.toInt() ?? 0;
+    final name = service['name'] as String? ?? 'Unnamed Service';
+    final description = service['description'] as String? ?? '';
+    final price = (service['price'] as num?)?.toDouble() ?? 0;
+    final duration = (service['durationMinutes'] as num?)?.toInt() ?? 0;
+    final imageUrl = (service['imageUrl'] ?? '').toString();
 
     return Card(
       color: Colors.white,
       margin: const EdgeInsets.only(bottom: 14),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -186,18 +144,11 @@ class _ServicesManagementScreenState
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.lightGreen,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.content_cut,
-                    color: AppColors.primary,
-                  ),
-                ),
+                // PHASE 11F.5: SERVICE PHOTO
+                ServiceImage(imageUrl: imageUrl, size: 64),
+
                 const SizedBox(width: 12),
+
                 Expanded(
                   child: Text(
                     name,
@@ -215,43 +166,77 @@ class _ServicesManagementScreenState
               const SizedBox(height: 12),
               Text(
                 description,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                ),
+                style: const TextStyle(color: AppColors.textSecondary),
               ),
             ],
 
             const SizedBox(height: 16),
 
-            Row(
+            Wrap(
+              spacing: 20,
+              runSpacing: 10,
               children: [
-                const Icon(
-                  Icons.payments_outlined,
-                  color: AppColors.primary,
-                  size: 20,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.payments_outlined,
+                      color: AppColors.primary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '₱${price.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  '₱${price.toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.access_time,
+                      color: AppColors.textSecondary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 6),
+                    Text('$duration min'),
+                  ],
                 ),
-                const SizedBox(width: 20),
-                const Icon(
-                  Icons.access_time,
-                  color: AppColors.textSecondary,
-                  size: 20,
-                ),
-                const SizedBox(width: 6),
-                Text('$duration min'),
               ],
             ),
 
             const SizedBox(height: 18),
 
+            // PHASE 11F.5: MANAGE SERVICE PHOTO
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ServicePhotoScreen(
+                        shopId: _controller.shopId,
+                        serviceId: document.id,
+                        serviceName: name,
+                        imageUrl: imageUrl,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.add_photo_alternate_outlined),
+                label: const Text('Manage Service Photo'),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // EDIT AND DELETE BUTTONS
             Row(
               children: [
                 Expanded(
@@ -269,14 +254,13 @@ class _ServicesManagementScreenState
                     ),
                   ),
                 ),
+
                 const SizedBox(width: 12),
+
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: () {
-                      _deleteService(
-                        document.id,
-                        name,
-                      );
+                      _deleteService(document.id, name);
                     },
                     icon: const Icon(Icons.delete_outline),
                     label: const Text('Delete'),
@@ -293,14 +277,13 @@ class _ServicesManagementScreenState
     );
   }
 
-  // ==========================================
   // MAIN SCREEN
-  // ==========================================
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
+
       appBar: AppBar(
         title: const Text(
           'Manage Services',
@@ -318,8 +301,7 @@ class _ServicesManagementScreenState
         label: const Text('Add Service'),
       ),
 
-      body: StreamBuilder<
-          QuerySnapshot<Map<String, dynamic>>>(
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _servicesStream,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
@@ -336,9 +318,7 @@ class _ServicesManagementScreenState
 
           if (!snapshot.hasData) {
             return const Center(
-              child: CircularProgressIndicator(
-                color: AppColors.primary,
-              ),
+              child: CircularProgressIndicator(color: AppColors.primary),
             );
           }
 
@@ -349,14 +329,10 @@ class _ServicesManagementScreenState
           }
 
           return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(
-              16, 16, 16, 100,
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
             itemCount: services.length,
             itemBuilder: (context, index) {
-              return _buildServiceCard(
-                services[index],
-              );
+              return _buildServiceCard(services[index]);
             },
           );
         },
@@ -365,9 +341,7 @@ class _ServicesManagementScreenState
   }
 }
 
-// ==========================================
-// SEPARATE ADD / EDIT SERVICE DIALOG
-// ==========================================
+// ADD OR EDIT SERVICE DIALOG
 
 class _ServiceFormDialog extends StatefulWidget {
   final ServiceManagementController controller;
@@ -381,12 +355,10 @@ class _ServiceFormDialog extends StatefulWidget {
   });
 
   @override
-  State<_ServiceFormDialog> createState() =>
-      _ServiceFormDialogState();
+  State<_ServiceFormDialog> createState() => _ServiceFormDialogState();
 }
 
-class _ServiceFormDialogState
-    extends State<_ServiceFormDialog> {
+class _ServiceFormDialogState extends State<_ServiceFormDialog> {
   final _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _nameController;
@@ -426,30 +398,20 @@ class _ServiceFormDialogState
     _descriptionController.dispose();
     _priceController.dispose();
     _durationController.dispose();
-
     super.dispose();
   }
 
-  // ==========================================
   // SAVE SERVICE
-  // ==========================================
 
   Future<void> _saveService() async {
     if (_isSaving) return;
 
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
 
     final name = _nameController.text.trim();
-    final description =
-        _descriptionController.text.trim();
-
-    final price =
-        double.parse(_priceController.text.trim());
-
-    final duration =
-        int.parse(_durationController.text.trim());
+    final description = _descriptionController.text.trim();
+    final price = double.parse(_priceController.text.trim());
+    final duration = int.parse(_durationController.text.trim());
 
     setState(() {
       _isSaving = true;
@@ -482,16 +444,12 @@ class _ServiceFormDialogState
 
       setState(() {
         _isSaving = false;
-        _errorMessage = error
-            .toString()
-            .replaceFirst('Exception: ', '');
+        _errorMessage = error.toString().replaceFirst('Exception: ', '');
       });
     }
   }
 
-  // ==========================================
   // FORM UI
-  // ==========================================
 
   @override
   Widget build(BuildContext context) {
@@ -524,8 +482,7 @@ class _ServiceFormDialogState
                     border: OutlineInputBorder(),
                   ),
                   validator: (value) {
-                    if (value == null ||
-                        value.trim().isEmpty) {
+                    if (value == null || value.trim().isEmpty) {
                       return 'Please enter a service name';
                     }
                     return null;
@@ -551,8 +508,7 @@ class _ServiceFormDialogState
                 TextFormField(
                   controller: _priceController,
                   enabled: !_isSaving,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(
+                  keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   decoration: const InputDecoration(
@@ -561,8 +517,7 @@ class _ServiceFormDialogState
                     border: OutlineInputBorder(),
                   ),
                   validator: (value) {
-                    final price =
-                        double.tryParse(value?.trim() ?? '');
+                    final price = double.tryParse(value?.trim() ?? '');
 
                     if (price == null ||
                         !price.isFinite ||
@@ -588,12 +543,9 @@ class _ServiceFormDialogState
                     border: OutlineInputBorder(),
                   ),
                   validator: (value) {
-                    final duration =
-                        int.tryParse(value?.trim() ?? '');
+                    final duration = int.tryParse(value?.trim() ?? '');
 
-                    if (duration == null ||
-                        duration < 5 ||
-                        duration > 480) {
+                    if (duration == null || duration < 5 || duration > 480) {
                       return 'Enter 5 to 480 minutes';
                     }
 
@@ -605,10 +557,7 @@ class _ServiceFormDialogState
                   const SizedBox(height: 16),
                   Text(
                     _errorMessage!,
-                    style: const TextStyle(
-                      color: Colors.red,
-                      fontSize: 13,
-                    ),
+                    style: const TextStyle(color: Colors.red, fontSize: 13),
                   ),
                 ],
               ],
@@ -619,9 +568,7 @@ class _ServiceFormDialogState
 
       actions: [
         TextButton(
-          onPressed: _isSaving
-              ? null
-              : () => Navigator.of(context).pop(false),
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
 
@@ -640,11 +587,7 @@ class _ServiceFormDialogState
                     strokeWidth: 2,
                   ),
                 )
-              : Text(
-                  _isEditing
-                      ? 'Save Changes'
-                      : 'Add Service',
-                ),
+              : Text(_isEditing ? 'Save Changes' : 'Add Service'),
         ),
       ],
     );

@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -11,17 +10,13 @@ class CustomerProfileScreen extends StatefulWidget {
   const CustomerProfileScreen({super.key});
 
   @override
-  State<CustomerProfileScreen> createState() =>
-      _CustomerProfileScreenState();
+  State<CustomerProfileScreen> createState() => _CustomerProfileScreenState();
 }
 
-class _CustomerProfileScreenState
-    extends State<CustomerProfileScreen> {
-  final ProfileController _profileController =
-      ProfileController();
+class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
+  final ProfileController _profileController = ProfileController();
 
-  final AuthController _authController =
-      AuthController();
+  final AuthController _authController = AuthController();
 
   bool _loggingOut = false;
 
@@ -33,9 +28,7 @@ class _CustomerProfileScreenState
         return _EditProfileDialog(
           fullName: currentName,
           onSave: (newName) {
-            return _profileController.updateProfile(
-              fullName: newName,
-            );
+            return _profileController.updateProfile(fullName: newName);
           },
         );
       },
@@ -57,9 +50,7 @@ class _CustomerProfileScreenState
   void _openAppointments() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => const MyBookingsScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const MyBookingsScreen()),
     );
   }
 
@@ -97,9 +88,7 @@ class _CustomerProfileScreenState
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Log Out'),
-          content: const Text(
-            'Are you sure you want to log out of Trimly?',
-          ),
+          content: const Text('Are you sure you want to log out of Trimly?'),
           actions: [
             TextButton(
               onPressed: () {
@@ -111,10 +100,7 @@ class _CustomerProfileScreenState
               onPressed: () {
                 Navigator.pop(dialogContext, true);
               },
-              child: const Text(
-                'Log Out',
-                style: TextStyle(color: Colors.red),
-              ),
+              child: const Text('Log Out', style: TextStyle(color: Colors.red)),
             ),
           ],
         );
@@ -134,9 +120,7 @@ class _CustomerProfileScreenState
 
       // Return to the root route.
       // AuthGate automatically shows WelcomeScreen.
-      Navigator.of(context).popUntil(
-        (route) => route.isFirst,
-      );
+      Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (error) {
       if (!mounted) return;
 
@@ -165,73 +149,49 @@ class _CustomerProfileScreenState
     required VoidCallback onTap,
     bool isLogout = false,
   }) {
-    final color =
-        isLogout ? Colors.red.shade700 : AppColors.primary;
+    final color = isLogout ? Colors.red.shade700 : AppColors.primary;
 
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(
-        vertical: 6,
-        horizontal: 4,
-      ),
+      contentPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
       leading: Container(
         width: 46,
         height: 46,
         decoration: BoxDecoration(
-          color: isLogout
-              ? Colors.red.shade50
-              : AppColors.lightGreen,
+          color: isLogout ? Colors.red.shade50 : AppColors.lightGreen,
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(
-          icon,
-          color: color,
-        ),
+        child: Icon(icon, color: color),
       ),
       title: Text(
         title,
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w600,
-        ),
+        style: TextStyle(color: color, fontWeight: FontWeight.w600),
       ),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(
-          color: AppColors.textSecondary,
-          fontSize: 12,
-        ),
+        style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
       ),
-      trailing: Icon(
-        Icons.chevron_right,
-        color: color,
-      ),
+      trailing: Icon(Icons.chevron_right, color: color),
       onTap: onTap,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<
-        DocumentSnapshot<Map<String, dynamic>>>(
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: _profileController.getCustomerProfile(),
       builder: (context, snapshot) {
-        if (snapshot.connectionState ==
-            ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
             backgroundColor: AppColors.background,
             body: Center(
-              child: CircularProgressIndicator(
-                color: AppColors.primary,
-              ),
+              child: CircularProgressIndicator(color: AppColors.primary),
             ),
           );
         }
 
         if (snapshot.hasError) {
           return Scaffold(
-            appBar: AppBar(
-              title: const Text('My Profile'),
-            ),
+            appBar: AppBar(title: const Text('My Profile')),
             body: const Center(
               child: Text(
                 'Unable to load your profile. '
@@ -242,28 +202,18 @@ class _CustomerProfileScreenState
           );
         }
 
-        if (!snapshot.hasData ||
-            !snapshot.data!.exists) {
+        if (!snapshot.hasData || !snapshot.data!.exists) {
           return Scaffold(
-            appBar: AppBar(
-              title: const Text('My Profile'),
-            ),
-            body: const Center(
-              child: Text(
-                'Customer profile not found.',
-              ),
-            ),
+            appBar: AppBar(title: const Text('My Profile')),
+            body: const Center(child: Text('Customer profile not found.')),
           );
         }
 
         final data = snapshot.data!.data()!;
 
-        final fullName =
-            (data['fullName'] as String?) ??
-                'Trimly Customer';
+        final fullName = (data['fullName'] as String?) ?? 'Trimly Customer';
 
-        final email =
-            (data['email'] as String?) ?? '';
+        final email = (data['email'] as String?) ?? '';
 
         return Scaffold(
           backgroundColor: AppColors.background,
@@ -326,8 +276,7 @@ class _CustomerProfileScreenState
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.lightGreen,
-                      borderRadius:
-                          BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(20),
                     ),
                     child: const Text(
                       'Customer Account',
@@ -372,9 +321,7 @@ class _CustomerProfileScreenState
                 // LOGOUT
                 _profileOption(
                   icon: Icons.logout,
-                  title: _loggingOut
-                      ? 'Logging Out...'
-                      : 'Log Out',
+                  title: _loggingOut ? 'Logging Out...' : 'Log Out',
                   subtitle: 'Sign out of your Trimly account',
                   onTap: _loggingOut ? () {} : _logout,
                   isLogout: true,
@@ -394,18 +341,13 @@ class _EditProfileDialog extends StatefulWidget {
   final String fullName;
   final Future<void> Function(String fullName) onSave;
 
-  const _EditProfileDialog({
-    required this.fullName,
-    required this.onSave,
-  });
+  const _EditProfileDialog({required this.fullName, required this.onSave});
 
   @override
-  State<_EditProfileDialog> createState() =>
-      _EditProfileDialogState();
+  State<_EditProfileDialog> createState() => _EditProfileDialogState();
 }
 
-class _EditProfileDialogState
-    extends State<_EditProfileDialog> {
+class _EditProfileDialogState extends State<_EditProfileDialog> {
   final _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _nameController;
@@ -416,9 +358,7 @@ class _EditProfileDialogState
   void initState() {
     super.initState();
 
-    _nameController = TextEditingController(
-      text: widget.fullName,
-    );
+    _nameController = TextEditingController(text: widget.fullName);
   }
 
   @override
@@ -437,9 +377,7 @@ class _EditProfileDialogState
     });
 
     try {
-      await widget.onSave(
-        _nameController.text.trim(),
-      );
+      await widget.onSave(_nameController.text.trim());
 
       if (!mounted) return;
 
@@ -473,8 +411,7 @@ class _EditProfileDialogState
           child: TextFormField(
             controller: _nameController,
             enabled: !_saving,
-            textCapitalization:
-                TextCapitalization.words,
+            textCapitalization: TextCapitalization.words,
             decoration: const InputDecoration(
               labelText: 'Full Name',
               prefixIcon: Icon(Icons.person_outline),
@@ -498,9 +435,7 @@ class _EditProfileDialogState
       ),
       actions: [
         TextButton(
-          onPressed: _saving
-              ? null
-              : () => Navigator.pop(context, false),
+          onPressed: _saving ? null : () => Navigator.pop(context, false),
           child: const Text('Cancel'),
         ),
         ElevatedButton(

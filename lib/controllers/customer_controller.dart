@@ -1,4 +1,3 @@
-
 import '../models/barber_model.dart';
 import '../models/barbershop_model.dart';
 import '../models/service_model.dart';
@@ -56,8 +55,7 @@ class CustomerController {
       location: 'Buhangin, Davao City',
       startingPrice: 180,
       imageUrl: '',
-      description:
-          'Fresh fades and modern hairstyles for every customer.',
+      description: 'Fresh fades and modern hairstyles for every customer.',
       services: [
         ServiceModel(
           id: 's4',
@@ -88,8 +86,7 @@ class CustomerController {
       location: 'Matina, Davao City',
       startingPrice: 120,
       imageUrl: '',
-      description:
-          'Affordable and quality haircuts in a comfortable shop.',
+      description: 'Affordable and quality haircuts in a comfortable shop.',
       services: [
         ServiceModel(
           id: 's6',

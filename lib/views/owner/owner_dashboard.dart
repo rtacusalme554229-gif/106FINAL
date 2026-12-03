@@ -1,30 +1,34 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../controllers/shop_registration_controller.dart';
+import '../../models/appointment_model.dart';
 import '../../utils/app_colors.dart';
+import '../../widgets/appointment_statistics.dart';
+
 import 'shop_registration_screen.dart';
 import 'services_management_screen.dart';
 import 'barber_management_screen.dart';
 import 'manager_assignment_screen.dart';
 import 'appointment_management_screen.dart';
+import 'appointment_report_screen.dart';
+import 'shop_photo_screen.dart';
 
 class OwnerDashboard extends StatefulWidget {
   const OwnerDashboard({super.key});
 
   @override
-  State<OwnerDashboard> createState() =>
-      _OwnerDashboardState();
+  State<OwnerDashboard> createState() => _OwnerDashboardState();
 }
 
 class _OwnerDashboardState extends State<OwnerDashboard> {
-  final ShopRegistrationController _controller =
-      ShopRegistrationController();
+  final _controller = ShopRegistrationController();
 
-  late final Stream<QuerySnapshot<Map<String, dynamic>>>
-      _shopsStream;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _shopsStream;
+
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _appointmentsStream;
+  String? _statisticsShopId;
 
   @override
   void initState() {
@@ -32,273 +36,300 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     _shopsStream = _controller.watchMyShops();
   }
 
-  Future<void> _logout() async {
-    await FirebaseAuth.instance.signOut();
+  void _open(Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
   }
 
-  void _open(Widget screen) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => screen),
+  Widget _heading(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 24, bottom: 12),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+          color: AppColors.textDark,
+        ),
+      ),
     );
   }
 
-  Widget _infoRow(IconData icon, String text) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
+  Widget _managementCard(
+    String title,
+    String subtitle,
+    IconData icon,
+    Widget screen,
+  ) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(14),
+        leading: CircleAvatar(
+          backgroundColor: AppColors.lightGreen,
+          child: Icon(icon, color: AppColors.primary),
+        ),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => _open(screen),
+      ),
+    );
+  }
+
+  Widget _header(String name, String location) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: AppColors.primary, size: 21),
-          const SizedBox(width: 12),
-          Expanded(child: Text(text)),
+          const Icon(Icons.storefront_outlined, color: Colors.white, size: 36),
+          const SizedBox(height: 16),
+          const Text(
+            'SHOP OWNER WORKSPACE',
+            style: TextStyle(
+              color: AppColors.lightGreen,
+              fontSize: 11,
+              letterSpacing: 1.5,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            name,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 26,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(location, style: const TextStyle(color: AppColors.lightGreen)),
+          const SizedBox(height: 12),
+          const Text(
+            'Manage your business, one appointment at a time.',
+            style: TextStyle(color: Colors.white70),
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _registrationStatus(String status) {
+    final approved = status == 'approved';
+    final rejected = status == 'rejected';
+
+    final color = approved
+        ? AppColors.primary
+        : rejected
+        ? Colors.red.shade700
+        : Colors.orange.shade800;
+
+    return Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(16),
+        leading: Icon(
+          approved
+              ? Icons.verified_outlined
+              : rejected
+              ? Icons.cancel_outlined
+              : Icons.schedule,
+          color: color,
+          size: 30,
+        ),
+        title: Text(
+          'Registration: ${status.toUpperCase()}',
+          style: TextStyle(color: color, fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(
+          approved
+              ? 'Your barbershop is approved and active.'
+              : rejected
+              ? 'Your registration was not approved.'
+              : 'Waiting for developer approval.',
+        ),
+      ),
+    );
+  }
+
+  Widget _statistics(String shopId) {
+    if (_statisticsShopId != shopId || _appointmentsStream == null) {
+      _statisticsShopId = shopId;
+
+      _appointmentsStream = FirebaseFirestore.instance
+          .collection('appointments')
+          .where('shopId', isEqualTo: shopId)
+          .snapshots();
+    }
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _appointmentsStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Text('Unable to load appointment statistics.');
+        }
+
+        if (!snapshot.hasData) {
+          return const LinearProgressIndicator();
+        }
+
+        final appointments = snapshot.data!.docs
+            .map(AppointmentModel.fromFirestore)
+            .toList();
+
+        return AppointmentStatistics(
+          appointments: appointments,
+          showRevenue: true,
+        );
+      },
     );
   }
 
   Widget _noShop() {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.add_business_outlined,
-              size: 80,
-              color: AppColors.primary,
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'Welcome, Shop Owner!',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 25,
-                fontWeight: FontWeight.bold,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 450),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(
+                Icons.add_business_outlined,
+                size: 80,
                 color: AppColors.primary,
               ),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Register your barbershop to start '
-              'managing your business with Trimly.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 25),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => _open(
-                  const ShopRegistrationScreen(),
-                ),
+              const SizedBox(height: 20),
+              const Text(
+                'Welcome, Shop Owner!',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Register your barbershop to start managing '
+                'your business with Trimly.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                onPressed: () => _open(const ShopRegistrationScreen()),
                 icon: const Icon(Icons.storefront),
                 label: const Text('Register My Barbershop'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.all(16),
-                ),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _managementButton({
-    required String title,
-    required IconData icon,
-    required VoidCallback onPressed,
-  }) {
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon),
-        label: Text(title),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.all(18),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _shopDashboard(
-    Map<String, dynamic> shop,
-    String shopId,
-  ) {
-    final name = shop['shopName'] as String? ??
-        'My Barbershop';
+  Widget _shopDashboard(Map<String, dynamic> shop, String shopId) {
+    final name = shop['shopName'] as String? ?? 'My Barbershop';
     final location = shop['location'] as String? ?? '';
-    final phone = shop['contactNumber'] as String? ?? '';
-    final description =
-        shop['description'] as String? ?? '';
-    final status =
-        shop['approvalStatus'] as String? ?? 'pending';
+    final status = shop['approvalStatus'] as String? ?? 'pending';
 
-    final approved = status == 'approved';
-    final rejected = status == 'rejected';
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1000),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(name, location),
+              const SizedBox(height: 16),
+              _registrationStatus(status),
 
-    final statusColor = approved
-        ? AppColors.primary
-        : rejected
-            ? Colors.red
-            : Colors.orange;
+              if (status == 'approved') ...[
+                _heading('Business Overview'),
+                const Text('All-time appointment statistics'),
+                const SizedBox(height: 14),
 
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Center(
-          child: Icon(
-            Icons.storefront,
-            size: 75,
-            color: AppColors.primary,
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          name,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 25,
-            fontWeight: FontWeight.bold,
-            color: AppColors.primary,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          location,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: 25),
-        Card(
-          color: Colors.white,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Registration Status',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                _statistics(shopId),
+
+                _heading('Shop Management'),
+
+                // PHASE 11F.3: SHOP COVER PHOTO
+                _managementCard(
+                  'Manage Shop Photo',
+                  'Upload or update your barbershop cover photo',
+                  Icons.add_photo_alternate_outlined,
+                  ShopPhotoScreen(
+                    shopId: shopId,
+                    imageUrl: (shop['imageUrl'] ?? '').toString(),
                   ),
                 ),
-                const SizedBox(height: 12),
-                Chip(
-                  avatar: Icon(
-                    approved
-                        ? Icons.check_circle
-                        : rejected
-                            ? Icons.cancel
-                            : Icons.hourglass_top,
-                    color: statusColor,
-                    size: 19,
-                  ),
-                  label: Text(status.toUpperCase()),
-                  backgroundColor: AppColors.lightGreen,
+
+                _managementCard(
+                  'Manage Appointments',
+                  'Review and manage customer bookings',
+                  Icons.calendar_month_outlined,
+                  AppointmentManagementScreen(shopId: shopId),
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  approved
-                      ? 'Your barbershop is approved! '
-                          'You can now manage your shop.'
-                      : rejected
-                          ? 'Your barbershop registration '
-                              'was not approved.'
-                          : 'Your registration is waiting '
-                              'for Developer approval.',
+
+                _managementCard(
+                  'Manage Services',
+                  'Update services, prices and duration',
+                  Icons.content_cut,
+                  const ServicesManagementScreen(),
+                ),
+
+                _managementCard(
+                  'Manage Barbers',
+                  'Manage barbers and working schedules',
+                  Icons.people_alt_outlined,
+                  const BarberManagementScreen(),
+                ),
+
+                _managementCard(
+                  'Manage Shop Managers',
+                  'Assign and manage shop managers',
+                  Icons.manage_accounts_outlined,
+                  const ManagerAssignmentScreen(),
+                ),
+
+                _managementCard(
+                  'Appointment Reports',
+                  'View records and estimated revenue',
+                  Icons.bar_chart,
+                  AppointmentReportScreen(shopId: shopId),
                 ),
               ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 15),
-        Card(
-          color: Colors.white,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Shop Information',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+
+              _heading('Shop Information'),
+
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.location_on_outlined),
+                      title: const Text('Location'),
+                      subtitle: Text(location),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.phone_outlined),
+                      title: const Text('Contact Number'),
+                      subtitle: Text('${shop['contactNumber'] ?? ''}'),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.description_outlined),
+                      title: const Text('Description'),
+                      subtitle: Text('${shop['description'] ?? ''}'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 15),
-                _infoRow(
-                  Icons.location_on_outlined,
-                  location,
-                ),
-                _infoRow(Icons.phone_outlined, phone),
-                _infoRow(
-                  Icons.description_outlined,
-                  description,
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (approved) ...[
-          const SizedBox(height: 25),
-          const Text(
-            'Shop Management',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: AppColors.primary,
-            ),
-          ),
-          const SizedBox(height: 15),
-          _managementButton(
-            title: 'Manage Services',
-            icon: Icons.content_cut,
-            onPressed: () => _open(
-              const ServicesManagementScreen(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          _managementButton(
-            title: 'Manage Barbers',
-            icon: Icons.people_alt_outlined,
-            onPressed: () => _open(
-              const BarberManagementScreen(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          _managementButton(
-            title: 'Manage Shop Managers',
-            icon: Icons.manage_accounts,
-            onPressed: () => _open(
-              const ManagerAssignmentScreen(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          _managementButton(
-            title: 'Manage Appointments',
-            icon: Icons.calendar_month,
-            onPressed: () => _open(
-              AppointmentManagementScreen(
-                shopId: shopId,
               ),
-            ),
+            ],
           ),
-        ],
-      ],
+        ),
+      ),
     );
   }
 
@@ -307,51 +338,38 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Shop Owner Dashboard'),
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.primary,
+        title: const Text('Owner Dashboard'),
         actions: [
           IconButton(
             tooltip: 'Log Out',
-            onPressed: _logout,
             icon: const Icon(Icons.logout),
+            onPressed: () async {
+              await FirebaseAuth.instance.signOut();
+            },
           ),
         ],
       ),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: _shopsStream,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Unable to load your shop:\n${snapshot.error}',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            );
-          }
+      body: SafeArea(
+        child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _shopsStream,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Center(
+                child: Text('Unable to load your barbershop.'),
+              );
+            }
 
-          if (!snapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(
-                color: AppColors.primary,
-              ),
-            );
-          }
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
 
-          final shops = snapshot.data!.docs;
+            final shops = snapshot.data!.docs;
 
-          if (shops.isEmpty) {
-            return _noShop();
-          }
+            if (shops.isEmpty) return _noShop();
 
-          return _shopDashboard(
-            shops.first.data(),
-            shops.first.id,
-          );
-        },
+            return _shopDashboard(shops.first.data(), shops.first.id);
+          },
+        ),
       ),
     );
   }

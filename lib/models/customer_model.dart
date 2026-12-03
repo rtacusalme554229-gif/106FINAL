@@ -1,4 +1,3 @@
-
 class CustomerModel {
   final String id;
   String fullName;

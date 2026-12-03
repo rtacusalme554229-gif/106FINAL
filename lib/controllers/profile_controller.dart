@@ -1,33 +1,25 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class ProfileController {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore =
-      FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   User? get currentUser => _auth.currentUser;
 
   // Listen for changes to the logged-in customer's profile.
-  Stream<DocumentSnapshot<Map<String, dynamic>>>
-      getCustomerProfile() {
+  Stream<DocumentSnapshot<Map<String, dynamic>>> getCustomerProfile() {
     final user = _auth.currentUser;
 
     if (user == null) {
       return const Stream.empty();
     }
 
-    return _firestore
-        .collection('users')
-        .doc(user.uid)
-        .snapshots();
+    return _firestore.collection('users').doc(user.uid).snapshots();
   }
 
   // Save the customer's updated name to Firestore.
-  Future<void> updateProfile({
-    required String fullName,
-  }) async {
+  Future<void> updateProfile({required String fullName}) async {
     final user = _auth.currentUser;
 
     if (user == null) {
@@ -44,10 +36,7 @@ class ProfileController {
       throw Exception('Name must be 100 characters or less.');
     }
 
-    await _firestore
-        .collection('users')
-        .doc(user.uid)
-        .update({
+    await _firestore.collection('users').doc(user.uid).update({
       'fullName': cleanName,
     });
 

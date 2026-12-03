@@ -1,10 +1,8 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class BarberManagementController {
-  final FirebaseFirestore _firestore =
-      FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
@@ -18,8 +16,7 @@ class BarberManagementController {
     return user.uid;
   }
 
-  CollectionReference<Map<String, dynamic>>
-      get _barbersReference {
+  CollectionReference<Map<String, dynamic>> get _barbersReference {
     return _firestore
         .collection('barbershops')
         .doc(shopId)
@@ -27,11 +24,8 @@ class BarberManagementController {
   }
 
   // READ: Listen to the shop's barbers.
-  Stream<QuerySnapshot<Map<String, dynamic>>>
-      watchBarbers() {
-    return _barbersReference
-        .orderBy('createdAt', descending: true)
-        .snapshots();
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchBarbers() {
+    return _barbersReference.orderBy('createdAt', descending: true).snapshots();
   }
 
   // CREATE: Add a new barber.
@@ -68,9 +62,7 @@ class BarberManagementController {
     required String barberId,
     required bool isActive,
   }) async {
-    await _barbersReference.doc(barberId).update({
-      'isActive': isActive,
-    });
+    await _barbersReference.doc(barberId).update({'isActive': isActive});
   }
 
   // DELETE: Remove a barber.
@@ -78,21 +70,13 @@ class BarberManagementController {
     await _barbersReference.doc(barberId).delete();
   }
 
-  void _validateBarber(
-    String name,
-    String specialization,
-  ) {
-    if (name.trim().isEmpty ||
-        name.trim().length > 100) {
-      throw Exception(
-        'Barber name must contain 1 to 100 characters.',
-      );
+  void _validateBarber(String name, String specialization) {
+    if (name.trim().isEmpty || name.trim().length > 100) {
+      throw Exception('Barber name must contain 1 to 100 characters.');
     }
 
     if (specialization.trim().length > 150) {
-      throw Exception(
-        'Specialization must not exceed 150 characters.',
-      );
+      throw Exception('Specialization must not exceed 150 characters.');
     }
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -8,10 +10,7 @@ import '../../utils/booking_reservation.dart';
 class AppointmentManagementScreen extends StatefulWidget {
   final String shopId;
 
-  const AppointmentManagementScreen({
-    super.key,
-    required this.shopId,
-  });
+  const AppointmentManagementScreen({super.key, required this.shopId});
 
   @override
   State<AppointmentManagementScreen> createState() =>
@@ -20,14 +19,14 @@ class AppointmentManagementScreen extends StatefulWidget {
 
 class _AppointmentManagementScreenState
     extends State<AppointmentManagementScreen> {
-  final FirebaseFirestore _db =
-      FirebaseFirestore.instance;
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   String? _processingId;
   String _filter = 'All';
 
-  late final Stream<QuerySnapshot<Map<String, dynamic>>>
-      _appointmentsStream;
+  Timer? _refreshTimer;
+
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _appointmentsStream;
 
   @override
   void initState() {
@@ -37,25 +36,33 @@ class _AppointmentManagementScreenState
         .collection('appointments')
         .where('shopId', isEqualTo: widget.shopId)
         .snapshots();
+
+    // Refresh completion button when the appointment ends.
+    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
   }
 
   String _date(DateTime date) {
-    final hour = date.hour % 12 == 0
-        ? 12
-        : date.hour % 12;
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
 
-    final minute =
-        date.minute.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
 
-    final period =
-        date.hour >= 12 ? 'PM' : 'AM';
+    final period = date.hour >= 12 ? 'PM' : 'AM';
 
     return '${date.day}/${date.month}/${date.year} '
         '$hour:$minute $period';
   }
 
-  DocumentReference<Map<String, dynamic>>
-      _reservationReference(
+  DocumentReference<Map<String, dynamic>> _reservationReference(
     AppointmentModel appointment,
   ) {
     return _db
@@ -82,7 +89,7 @@ class _AppointmentManagementScreenState
         return Colors.orange.shade800;
 
       case 'completed':
-        return Colors.blue;
+        return Colors.blue.shade700;
 
       case 'cancelled':
         return Colors.grey;
@@ -92,114 +99,110 @@ class _AppointmentManagementScreenState
     }
   }
 
+  // UPDATE APPOINTMENT STATUS
+
   Future<void> _changeAppointmentStatus({
     required String appointmentId,
     required String newStatus,
   }) async {
-    if (newStatus != 'approved' &&
-        newStatus != 'rejected') {
+    if (!['approved', 'rejected', 'completed'].contains(newStatus)) {
       throw Exception('Invalid appointment status.');
     }
 
-    final appointmentRef = _db
-        .collection('appointments')
-        .doc(appointmentId);
+    final appointmentRef = _db.collection('appointments').doc(appointmentId);
 
     await _db.runTransaction((transaction) async {
-      final appointmentSnapshot =
-          await transaction.get(appointmentRef);
+      final appointmentSnapshot = await transaction.get(appointmentRef);
 
       if (!appointmentSnapshot.exists) {
-        throw Exception(
-          'This appointment no longer exists.',
-        );
+        throw Exception('This appointment no longer exists.');
       }
 
-      final appointment =
-          AppointmentModel.fromFirestore(
-        appointmentSnapshot,
-      );
+      final appointment = AppointmentModel.fromFirestore(appointmentSnapshot);
 
       if (appointment.shopId != widget.shopId) {
-        throw Exception(
-          'This appointment belongs to another shop.',
-        );
+        throw Exception('This appointment belongs to another shop.');
       }
 
-      if (appointment.status != 'pending') {
+      // PHASE 9: COMPLETE APPOINTMENT
+
+      if (newStatus == 'completed') {
+        if (!appointment.isApproved) {
+          throw Exception('Only approved appointments can be completed.');
+        }
+
+        if (!appointment.canComplete) {
+          throw Exception(
+            'The appointment must reach its scheduled '
+            'end time before it can be completed.',
+          );
+        }
+
+        transaction.update(appointmentRef, {'status': 'completed'});
+
+        return;
+      }
+
+      // APPROVE OR REJECT PENDING APPOINTMENTS
+
+      if (!appointment.isPending) {
         throw Exception(
           'Only pending appointments can be '
           'approved or rejected.',
         );
       }
 
-      // Approved appointments keep their reservations.
       if (newStatus == 'approved') {
-        transaction.update(appointmentRef, {
-          'status': 'approved',
-        });
+        transaction.update(appointmentRef, {'status': 'approved'});
 
         return;
       }
 
+      // REJECT AND RELEASE RESERVED TIME SLOTS
+
       if (!appointment.hasReservation) {
-        throw Exception(
-          'This appointment has no reservation data.',
-        );
+        throw Exception('This appointment has no reservation data.');
       }
 
-      final reservationRef =
-          _reservationReference(appointment);
+      final reservationRef = _reservationReference(appointment);
 
-      final reservationSnapshot =
-          await transaction.get(reservationRef);
+      final reservationSnapshot = await transaction.get(reservationRef);
 
       if (!reservationSnapshot.exists) {
-        throw Exception(
-          'The reservation record was not found.',
-        );
+        throw Exception('The reservation record was not found.');
       }
 
-      final reservationData =
-          reservationSnapshot.data();
+      final reservationData = reservationSnapshot.data();
 
       if (reservationData?['ready'] != true) {
-        throw Exception(
-          'The reservation day is not ready.',
-        );
+        throw Exception('The reservation day is not ready.');
       }
 
       final rawSlots = reservationData?['slots'];
 
       if (rawSlots is! Map) {
-        throw Exception(
-          'Invalid reservation data.',
-        );
+        throw Exception('Invalid reservation data.');
       }
 
-      final existingSlots =
-          Map<String, dynamic>.from(rawSlots);
+      final existingSlots = Map<String, dynamic>.from(rawSlots);
 
-      final updatedSlots =
-          BookingReservation.releaseSlots(
+      final updatedSlots = BookingReservation.releaseSlots(
         existingSlots: existingSlots,
         reservedSlots: appointment.reservedSlotIds,
         appointmentId: appointment.id,
       );
 
-      // Release the rejected appointment's slots.
       transaction.update(reservationRef, {
         'lastAppointmentId': appointment.id,
         'slots': updatedSlots,
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-      // Reject the appointment atomically.
-      transaction.update(appointmentRef, {
-        'status': 'rejected',
-      });
+      transaction.update(appointmentRef, {'status': 'rejected'});
     });
   }
+
+  // CONFIRMATION DIALOG
 
   Future<void> _updateStatus(
     AppointmentModel appointment,
@@ -207,24 +210,47 @@ class _AppointmentManagementScreenState
   ) async {
     if (_processingId != null) return;
 
+    String title;
+    String message;
+    String successMessage;
+
+    switch (newStatus) {
+      case 'approved':
+        title = 'Approve Appointment?';
+        message =
+            'Approve the appointment for '
+            '${appointment.serviceName}?\n\n'
+            'The reserved time will remain occupied.';
+        successMessage = 'Appointment approved.';
+        break;
+
+      case 'rejected':
+        title = 'Reject Appointment?';
+        message =
+            'Reject the appointment for '
+            '${appointment.serviceName}?\n\n'
+            'The reserved time will be released.';
+        successMessage = 'Appointment rejected.';
+        break;
+
+      case 'completed':
+        title = 'Complete Appointment?';
+        message =
+            'Confirm that the customer has received '
+            'the scheduled service.\n\n'
+            'This action cannot be undone.';
+        successMessage = 'Appointment completed successfully.';
+        break;
+
+      default:
+        return;
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(
-          newStatus == 'approved'
-              ? 'Approve Appointment?'
-              : 'Reject Appointment?',
-        ),
-        content: Text(
-          newStatus == 'approved'
-              ? 'Approve the appointment for '
-                  '${appointment.serviceName}?\n\n'
-                  'The reserved time will remain occupied.'
-              : 'Reject the appointment for '
-                  '${appointment.serviceName}?\n\n'
-                  'Its reserved time will become '
-                  'available for other customers.',
-        ),
+        title: Text(title),
+        content: Text(message),
         actions: [
           TextButton(
             onPressed: () {
@@ -242,9 +268,7 @@ class _AppointmentManagementScreenState
       ),
     );
 
-    if (confirmed != true ||
-        !mounted ||
-        _processingId != null) {
+    if (confirmed != true || !mounted || _processingId != null) {
       return;
     }
 
@@ -262,13 +286,8 @@ class _AppointmentManagementScreenState
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            newStatus == 'approved'
-                ? 'Appointment approved. '
-                    'The time remains reserved.'
-                : 'Appointment rejected. '
-                    'The reserved time is now available.',
-          ),
+          content: Text(successMessage),
+          backgroundColor: AppColors.primary,
         ),
       );
     } catch (error) {
@@ -280,6 +299,7 @@ class _AppointmentManagementScreenState
             'Unable to update appointment: '
             '${error.toString().replaceFirst('Exception: ', '')}',
           ),
+          backgroundColor: Colors.red,
         ),
       );
     } finally {
@@ -291,14 +311,11 @@ class _AppointmentManagementScreenState
     }
   }
 
-  Widget _appointmentCard(
-    AppointmentModel appointment,
-  ) {
-    final pending = appointment.status == 'pending';
-    final busy = _processingId != null;
+  // APPOINTMENT CARD
 
-    final endTime =
-        appointment.calculatedEndDateTime;
+  Widget _appointmentCard(AppointmentModel appointment) {
+    final busy = _processingId != null;
+    final endTime = appointment.calculatedEndDateTime;
 
     return Card(
       color: Colors.white,
@@ -306,8 +323,7 @@ class _AppointmentManagementScreenState
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
@@ -324,9 +340,7 @@ class _AppointmentManagementScreenState
                 Text(
                   appointment.status.toUpperCase(),
                   style: TextStyle(
-                    color: _statusColor(
-                      appointment.status,
-                    ),
+                    color: _statusColor(appointment.status),
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
@@ -336,9 +350,7 @@ class _AppointmentManagementScreenState
 
             const SizedBox(height: 12),
 
-            Text(
-              'Barber: ${appointment.barberName}',
-            ),
+            Text('Barber: ${appointment.barberName}'),
 
             const SizedBox(height: 6),
 
@@ -357,9 +369,7 @@ class _AppointmentManagementScreenState
 
             if (endTime != null) ...[
               const SizedBox(height: 6),
-              Text(
-                'Ends: ${_date(endTime)}',
-              ),
+              Text('Ends: ${_date(endTime)}'),
             ],
 
             const SizedBox(height: 6),
@@ -385,12 +395,11 @@ class _AppointmentManagementScreenState
 
             if (_processingId == appointment.id) ...[
               const SizedBox(height: 12),
-              const LinearProgressIndicator(
-                color: AppColors.primary,
-              ),
+              const LinearProgressIndicator(color: AppColors.primary),
             ],
 
-            if (pending) ...[
+            // PENDING ACTIONS
+            if (appointment.isPending) ...[
               const Divider(height: 28),
 
               Row(
@@ -399,15 +408,11 @@ class _AppointmentManagementScreenState
                     child: ElevatedButton.icon(
                       onPressed: busy
                           ? null
-                          : () => _updateStatus(
-                                appointment,
-                                'approved',
-                              ),
+                          : () => _updateStatus(appointment, 'approved'),
                       icon: const Icon(Icons.check),
                       label: const Text('Approve'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor:
-                            AppColors.primary,
+                        backgroundColor: AppColors.primary,
                         foregroundColor: Colors.white,
                       ),
                     ),
@@ -419,15 +424,69 @@ class _AppointmentManagementScreenState
                     child: OutlinedButton.icon(
                       onPressed: busy
                           ? null
-                          : () => _updateStatus(
-                                appointment,
-                                'rejected',
-                              ),
+                          : () => _updateStatus(appointment, 'rejected'),
                       icon: const Icon(Icons.close),
                       label: const Text('Reject'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.red,
                       ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+
+            // APPROVED ACTIONS
+            if (appointment.isApproved) ...[
+              const Divider(height: 28),
+
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: busy || !appointment.canComplete
+                      ? null
+                      : () => _updateStatus(appointment, 'completed'),
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const Text('Mark as Completed'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ),
+
+              if (!appointment.canComplete) ...[
+                const SizedBox(height: 8),
+
+                Text(
+                  appointment.endDateTime == null
+                      ? 'This appointment has no saved end time.'
+                      : 'Available after the scheduled end time.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ],
+
+            // COMPLETED APPOINTMENT
+            if (appointment.isCompleted) ...[
+              const Divider(height: 28),
+
+              Row(
+                children: [
+                  Icon(
+                    Icons.check_circle,
+                    color: Colors.blue.shade700,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Service completed',
+                    style: TextStyle(
+                      color: Colors.blue.shade700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -439,15 +498,19 @@ class _AppointmentManagementScreenState
     );
   }
 
+  // MAIN SCREEN
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
+
       appBar: AppBar(
         title: const Text('Manage Appointments'),
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.primary,
       ),
+
       body: Column(
         children: [
           Padding(
@@ -459,19 +522,20 @@ class _AppointmentManagementScreenState
                 labelText: 'Filter Appointments',
                 border: OutlineInputBorder(),
               ),
-              items: [
-                'All',
-                'Pending',
-                'Approved',
-                'Rejected',
-                'Cancelled',
-                'Completed',
-              ].map((status) {
-                return DropdownMenuItem<String>(
-                  value: status,
-                  child: Text(status),
-                );
-              }).toList(),
+              items:
+                  [
+                    'All',
+                    'Pending',
+                    'Approved',
+                    'Completed',
+                    'Rejected',
+                    'Cancelled',
+                  ].map((status) {
+                    return DropdownMenuItem<String>(
+                      value: status,
+                      child: Text(status),
+                    );
+                  }).toList(),
               onChanged: (value) {
                 if (value != null) {
                   setState(() {
@@ -483,15 +547,13 @@ class _AppointmentManagementScreenState
           ),
 
           Expanded(
-            child: StreamBuilder<
-                QuerySnapshot<Map<String, dynamic>>>(
+            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
               stream: _appointmentsStream,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return Center(
                     child: Padding(
-                      padding:
-                          const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(20),
                       child: Text(
                         'Unable to load appointments:\n'
                         '${snapshot.error}',
@@ -503,43 +565,41 @@ class _AppointmentManagementScreenState
 
                 if (!snapshot.hasData) {
                   return const Center(
-                    child: CircularProgressIndicator(
-                      color: AppColors.primary,
-                    ),
+                    child: CircularProgressIndicator(color: AppColors.primary),
                   );
                 }
 
-                final appointments =
-                    snapshot.data!.docs
-                        .map(
-                          AppointmentModel.fromFirestore,
-                        )
-                        .where((appointment) {
-                  return _filter == 'All' ||
-                      appointment.status ==
-                          _filter.toLowerCase();
-                }).toList();
+                final appointments = snapshot.data!.docs
+                    .map(AppointmentModel.fromFirestore)
+                    .where((appointment) {
+                      return _filter == 'All' ||
+                          appointment.status == _filter.toLowerCase();
+                    })
+                    .toList();
 
-                appointments.sort(
-                  (a, b) => a.appointmentDateTime
-                      .compareTo(b.appointmentDateTime),
-                );
+                appointments.sort((a, b) {
+                  if (a.isFinished != b.isFinished) {
+                    return a.isFinished ? 1 : -1;
+                  }
+
+                  if (a.isFinished) {
+                    return b.appointmentDateTime.compareTo(
+                      a.appointmentDateTime,
+                    );
+                  }
+
+                  return a.appointmentDateTime.compareTo(b.appointmentDateTime);
+                });
 
                 if (appointments.isEmpty) {
-                  return const Center(
-                    child: Text(
-                      'No appointments found.',
-                    ),
-                  );
+                  return const Center(child: Text('No appointments found.'));
                 }
 
                 return ListView.builder(
                   padding: const EdgeInsets.all(16),
                   itemCount: appointments.length,
                   itemBuilder: (context, index) {
-                    return _appointmentCard(
-                      appointments[index],
-                    );
+                    return _appointmentCard(appointments[index]);
                   },
                 );
               },

@@ -1,4 +1,3 @@
-
 import 'barber_model.dart';
 import 'service_model.dart';
 

@@ -1,4 +1,3 @@
-
 class BarberModel {
   final String id;
   final String name;

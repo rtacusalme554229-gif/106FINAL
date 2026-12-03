@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -18,8 +17,7 @@ class AuthGate extends StatelessWidget {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, authSnapshot) {
-        if (authSnapshot.connectionState ==
-            ConnectionState.waiting) {
+        if (authSnapshot.connectionState == ConnectionState.waiting) {
           return const _LoadingScreen();
         }
 
@@ -36,8 +34,7 @@ class AuthGate extends StatelessWidget {
           return const WelcomeScreen();
         }
 
-        return StreamBuilder<
-            DocumentSnapshot<Map<String, dynamic>>>(
+        return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
           key: ValueKey(user.uid),
           stream: FirebaseFirestore.instance
               .collection('users')
@@ -74,8 +71,7 @@ class AuthGate extends StatelessWidget {
             }
 
             if (role == 'customer') {
-              return StreamBuilder<
-                  DocumentSnapshot<Map<String, dynamic>>>(
+              return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
                 stream: FirebaseFirestore.instance
                     .collection('managerAssignments')
                     .doc(user.uid)
@@ -84,8 +80,7 @@ class AuthGate extends StatelessWidget {
                   if (managerSnapshot.hasError) {
                     return const _MessageScreen(
                       title: 'Manager Access Error',
-                      message:
-                          'Unable to check your manager assignment.',
+                      message: 'Unable to check your manager assignment.',
                     );
                   }
 
@@ -93,17 +88,13 @@ class AuthGate extends StatelessWidget {
                     return const _LoadingScreen();
                   }
 
-                  final assignment =
-                      managerSnapshot.data!.data();
+                  final assignment = managerSnapshot.data!.data();
 
                   if (assignment != null) {
-                    final shopId =
-                        assignment['shopId'] as String? ?? '';
+                    final shopId = assignment['shopId'] as String? ?? '';
 
                     if (shopId.isNotEmpty) {
-                      return ManagerDashboard(
-                        shopId: shopId,
-                      );
+                      return ManagerDashboard(shopId: shopId);
                     }
                   }
 
@@ -130,11 +121,7 @@ class _LoadingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Scaffold(
       backgroundColor: AppColors.background,
-      body: Center(
-        child: CircularProgressIndicator(
-          color: AppColors.primary,
-        ),
-      ),
+      body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
     );
   }
 }
@@ -143,10 +130,7 @@ class _MessageScreen extends StatelessWidget {
   final String title;
   final String message;
 
-  const _MessageScreen({
-    required this.title,
-    required this.message,
-  });
+  const _MessageScreen({required this.title, required this.message});
 
   @override
   Widget build(BuildContext context) {
@@ -182,9 +166,7 @@ class _MessageScreen extends StatelessWidget {
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                ),
+                style: const TextStyle(color: AppColors.textSecondary),
               ),
               const SizedBox(height: 25),
               ElevatedButton.icon(

@@ -1,4 +1,3 @@
-
 class ServiceModel {
   final String id;
   final String name;

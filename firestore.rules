@@ -67,6 +67,26 @@ service cloud.firestore {
         isAssignedManager(shopId);
     }
 
+    // ==========================================
+    // PHOTO PERMISSIONS
+    // ==========================================
+
+    function canManagePhotos(shopId) {
+      return approvedShopOwner(shopId) ||
+        isAssignedManager(shopId);
+    }
+
+    function validPhotoUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (
+          url == '' ||
+          url.matches(
+            'https://res[.]cloudinary[.]com/ragk2jmx/image/upload/[A-Za-z0-9_./-]+'
+          )
+        );
+    }
+
     function servicePath(shopId, serviceId) {
       return /databases/$(database)/documents/barbershops/$(shopId)/services/$(serviceId);
     }
@@ -111,8 +131,6 @@ service cloud.firestore {
 
       return t.hours() * 60 + t.minutes();
     }
-
-    // All possible 15-minute slots in one day.
 
     function allSlotKeys() {
       return [
@@ -177,9 +195,6 @@ service cloud.firestore {
         a.reservedSlotIds.size() ==
           int((a.durationMinutes + 14) / 15);
     }
-
-    // Optimized slot validation.
-    // Avoids repeatedly calculating slot times.
 
     function validSlotValues(a, slots, id) {
       let keys = a.reservedSlotIds;
@@ -260,16 +275,12 @@ service cloud.firestore {
       let changes = d.slots.diff(oldSlots);
 
       return d.keys().hasOnly([
-          'ready',
-          'slots',
-          'lastAppointmentId',
-          'updatedAt'
+          'ready', 'slots',
+          'lastAppointmentId', 'updatedAt'
         ]) &&
         d.keys().hasAll([
-          'ready',
-          'slots',
-          'lastAppointmentId',
-          'updatedAt'
+          'ready', 'slots',
+          'lastAppointmentId', 'updatedAt'
         ]) &&
         d.ready == true &&
         d.updatedAt == request.time &&
@@ -320,20 +331,12 @@ service cloud.firestore {
 
       allow create: if isCurrentUser(userId) &&
         request.resource.data.keys().hasOnly([
-          'uid',
-          'fullName',
-          'email',
-          'role',
-          'approvalStatus',
-          'createdAt'
+          'uid', 'fullName', 'email',
+          'role', 'approvalStatus', 'createdAt'
         ]) &&
         request.resource.data.keys().hasAll([
-          'uid',
-          'fullName',
-          'email',
-          'role',
-          'approvalStatus',
-          'createdAt'
+          'uid', 'fullName', 'email',
+          'role', 'approvalStatus', 'createdAt'
         ]) &&
         request.resource.data.uid == userId &&
         request.resource.data.email ==
@@ -342,8 +345,7 @@ service cloud.firestore {
         request.resource.data.fullName.size() > 0 &&
         request.resource.data.fullName.size() <= 100 &&
         request.resource.data.role in [
-          'customer',
-          'owner'
+          'customer', 'owner'
         ] &&
         request.resource.data.approvalStatus ==
           (
@@ -375,44 +377,33 @@ service cloud.firestore {
         (
           signedIn() &&
           hasRole('owner') &&
-          resource.data.ownerId ==
-            request.auth.uid
+          resource.data.ownerId == request.auth.uid
         );
 
       allow create: if signedIn() &&
         hasRole('owner') &&
         request.resource.data.keys().hasOnly([
-          'managerId',
-          'shopId',
-          'ownerId',
-          'createdAt'
+          'managerId', 'shopId',
+          'ownerId', 'createdAt'
         ]) &&
         request.resource.data.keys().hasAll([
-          'managerId',
-          'shopId',
-          'ownerId',
-          'createdAt'
+          'managerId', 'shopId',
+          'ownerId', 'createdAt'
         ]) &&
-        request.resource.data.managerId ==
-          managerId &&
-        request.resource.data.shopId ==
-          request.auth.uid &&
-        request.resource.data.ownerId ==
-          request.auth.uid &&
+        request.resource.data.managerId == managerId &&
+        request.resource.data.shopId == request.auth.uid &&
+        request.resource.data.ownerId == request.auth.uid &&
         managerId != request.auth.uid &&
         approvedShopOwner(request.auth.uid) &&
         exists(userPath(managerId)) &&
-        get(userPath(managerId)).data.role ==
-          'customer' &&
-        request.resource.data.createdAt ==
-          request.time;
+        get(userPath(managerId)).data.role == 'customer' &&
+        request.resource.data.createdAt == request.time;
 
       allow update: if false;
 
       allow delete: if signedIn() &&
         hasRole('owner') &&
-        resource.data.ownerId ==
-          request.auth.uid;
+        resource.data.ownerId == request.auth.uid;
     }
 
     // ==========================================
@@ -423,8 +414,7 @@ service cloud.firestore {
 
       function ownsAppointment() {
         return signedIn() &&
-          resource.data.customerId ==
-            request.auth.uid;
+          resource.data.customerId == request.auth.uid;
       }
 
       function validAppointment() {
@@ -504,9 +494,7 @@ service cloud.firestore {
         ownsAppointment() ||
         (
           signedIn() &&
-          canManageAppointments(
-            resource.data.shopId
-          )
+          canManageAppointments(resource.data.shopId)
         );
 
       allow create: if hasRole('customer') &&
@@ -519,10 +507,11 @@ service cloud.firestore {
 
       allow update: if
         (
+          // CUSTOMER CANCELS PENDING APPOINTMENT
+
           ownsAppointment() &&
           resource.data.status == 'pending' &&
-          request.resource.data.status ==
-            'cancelled' &&
+          request.resource.data.status == 'cancelled' &&
           reservationReleased(
             resource.data,
             appointmentId
@@ -531,23 +520,33 @@ service cloud.firestore {
             .affectedKeys().hasOnly(['status'])
         ) ||
         (
+          // OWNER OR MANAGER APPROVES OR REJECTS
+
           signedIn() &&
-          canManageAppointments(
-            resource.data.shopId
-          ) &&
+          canManageAppointments(resource.data.shopId) &&
           resource.data.status == 'pending' &&
           request.resource.data.status in [
-            'approved',
-            'rejected'
+            'approved', 'rejected'
           ] &&
           (
-            request.resource.data.status ==
-              'approved' ||
+            request.resource.data.status == 'approved' ||
             reservationReleased(
               resource.data,
               appointmentId
             )
           ) &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['status'])
+        ) ||
+        (
+          // OWNER OR MANAGER COMPLETES APPOINTMENT
+
+          signedIn() &&
+          canManageAppointments(resource.data.shopId) &&
+          resource.data.status == 'approved' &&
+          request.resource.data.status == 'completed' &&
+          resource.data.endDateTime is timestamp &&
+          request.time >= resource.data.endDateTime &&
           request.resource.data.diff(resource.data)
             .affectedKeys().hasOnly(['status'])
         );
@@ -563,15 +562,13 @@ service cloud.firestore {
 
       function ownsShop() {
         return signedIn() &&
-          resource.data.ownerId ==
-            request.auth.uid;
+          resource.data.ownerId == request.auth.uid;
       }
 
       allow get, list: if
         (
           signedIn() &&
-          resource.data.approvalStatus ==
-            'approved'
+          resource.data.approvalStatus == 'approved'
         ) ||
         ownsShop() ||
         isDeveloper();
@@ -596,8 +593,7 @@ service cloud.firestore {
           'approvalStatus',
           'createdAt'
         ]) &&
-        request.resource.data.ownerId ==
-          request.auth.uid &&
+        request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.shopName is string &&
         request.resource.data.shopName.size() >= 3 &&
         request.resource.data.shopName.size() <= 100 &&
@@ -610,28 +606,31 @@ service cloud.firestore {
         request.resource.data.contactNumber is string &&
         request.resource.data.contactNumber.size() >= 7 &&
         request.resource.data.contactNumber.size() <= 20 &&
-        request.resource.data.approvalStatus ==
-          'pending' &&
-        request.resource.data.createdAt ==
-          request.time;
+        request.resource.data.approvalStatus == 'pending' &&
+        request.resource.data.createdAt == request.time;
+
+      // DEVELOPER APPROVAL
 
       allow update: if isDeveloper() &&
-        resource.data.approvalStatus ==
-          'pending' &&
+        resource.data.approvalStatus == 'pending' &&
         request.resource.data.approvalStatus in [
-          'approved',
-          'rejected'
+          'approved', 'rejected'
         ] &&
         request.resource.data.diff(resource.data)
-          .affectedKeys().hasOnly([
-            'approvalStatus'
-          ]);
+          .affectedKeys().hasOnly(['approvalStatus']);
+
+      // PHASE 11F.3: SHOP COVER PHOTO
+
+      allow update: if canManagePhotos(shopId) &&
+        request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['imageUrl']) &&
+        validPhotoUrl(request.resource.data.imageUrl);
 
       allow delete: if false;
 
-      // ========================================
+      // ==========================================
       // BOOKING DAYS
-      // ========================================
+      // ==========================================
 
       match /bookingDays/{day} {
 
@@ -653,9 +652,10 @@ service cloud.firestore {
         allow delete, list: if false;
       }
 
-      // ========================================
-      // SERVICES
-      // ========================================
+      // ==========================================
+      // SERVICES AND HAIRCUT PHOTOS
+      // PHASE 11F.5
+      // ==========================================
 
       match /services/{serviceId} {
 
@@ -665,7 +665,8 @@ service cloud.firestore {
             'description',
             'price',
             'durationMinutes',
-            'createdAt'
+            'createdAt',
+            'imageUrl'
           ]) &&
           request.resource.data.keys().hasAll([
             'name',
@@ -684,11 +685,22 @@ service cloud.firestore {
           request.resource.data.price <= 100000 &&
           request.resource.data.durationMinutes is int &&
           request.resource.data.durationMinutes >= 5 &&
-          request.resource.data.durationMinutes <= 480;
+          request.resource.data.durationMinutes <= 480 &&
+          (
+            !request.resource.data.keys()
+              .hasAny(['imageUrl']) ||
+            validPhotoUrl(
+              request.resource.data.imageUrl
+            )
+          );
         }
+
+        // SIGNED-IN USERS CAN VIEW APPROVED SHOP SERVICES
 
         allow get, list: if signedIn() &&
           approvedShop(shopId);
+
+        // ONLY OWNERS CAN CREATE SERVICES
 
         allow create: if
           approvedShopOwner(shopId) &&
@@ -696,19 +708,41 @@ service cloud.firestore {
           request.resource.data.createdAt ==
             request.time;
 
+        // ONLY OWNERS CAN EDIT SERVICE INFORMATION
+
         allow update: if
           approvedShopOwner(shopId) &&
           validService() &&
           request.resource.data.createdAt ==
-            resource.data.createdAt;
+            resource.data.createdAt &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly([
+              'name',
+              'description',
+              'price',
+              'durationMinutes'
+            ]);
+
+        // OWNER AND ASSIGNED MANAGER CAN UPDATE
+        // ONLY THE SERVICE IMAGE URL.
+
+        allow update: if
+          canManagePhotos(shopId) &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['imageUrl']) &&
+          validPhotoUrl(
+            request.resource.data.imageUrl
+          );
+
+        // ONLY OWNERS CAN DELETE SERVICES
 
         allow delete: if
           approvedShopOwner(shopId);
       }
 
-      // ========================================
+      // ==========================================
       // BARBERS AND WORKING SCHEDULES
-      // ========================================
+      // ==========================================
 
       match /barbers/{barberId} {
 
@@ -740,8 +774,7 @@ service cloud.firestore {
             schedule.endMinute is int &&
             schedule.startMinute >= 0 &&
             schedule.endMinute <= 1440 &&
-            schedule.startMinute <
-              schedule.endMinute &&
+            schedule.startMinute < schedule.endMinute &&
             schedule.startMinute % 15 == 0 &&
             schedule.endMinute % 15 == 0 &&
             schedule.hasBreak is bool &&
@@ -764,13 +797,16 @@ service cloud.firestore {
             );
         }
 
+        // PHASE 11F.4: OPTIONAL BARBER IMAGE URL
+
         function validBarber() {
           return request.resource.data.keys().hasOnly([
             'name',
             'specialization',
             'isActive',
             'createdAt',
-            'schedule'
+            'schedule',
+            'imageUrl'
           ]) &&
           request.resource.data.keys().hasAll([
             'name',
@@ -790,16 +826,29 @@ service cloud.firestore {
             validSchedule(
               request.resource.data.schedule
             )
+          ) &&
+          (
+            !request.resource.data.keys()
+              .hasAny(['imageUrl']) ||
+            validPhotoUrl(
+              request.resource.data.imageUrl
+            )
           );
         }
 
+        // OWNER AND ASSIGNED MANAGER CAN VIEW ALL
+        // BARBERS IN THEIR MANAGED SHOP.
+        // CUSTOMERS CAN VIEW ACTIVE BARBERS ONLY.
+
         allow get, list: if
-          approvedShopOwner(shopId) ||
+          canManagePhotos(shopId) ||
           (
             signedIn() &&
             approvedShop(shopId) &&
             resource.data.isActive == true
           );
+
+        // ONLY OWNERS CAN CREATE BARBERS
 
         allow create: if
           approvedShopOwner(shopId) &&
@@ -807,6 +856,9 @@ service cloud.firestore {
           request.resource.data.isActive == true &&
           request.resource.data.createdAt ==
             request.time;
+
+        // ONLY OWNERS CAN EDIT BARBER INFORMATION
+        // AND WORKING SCHEDULES.
 
         allow update: if
           approvedShopOwner(shopId) &&
@@ -820,6 +872,18 @@ service cloud.firestore {
               'isActive',
               'schedule'
             ]);
+
+        // PHASE 11F.4: BARBER PROFILE PHOTO
+
+        allow update: if
+          canManagePhotos(shopId) &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['imageUrl']) &&
+          validPhotoUrl(
+            request.resource.data.imageUrl
+          );
+
+        // ONLY OWNERS CAN DELETE BARBERS
 
         allow delete: if
           approvedShopOwner(shopId);

@@ -1,16 +1,12 @@
-
 import 'package:flutter/material.dart';
+
 import '../utils/app_colors.dart';
 
 class TrimlyButton extends StatelessWidget {
   final String text;
   final VoidCallback onPressed;
 
-  const TrimlyButton({
-    super.key,
-    required this.text,
-    required this.onPressed,
-  });
+  const TrimlyButton({super.key, required this.text, required this.onPressed});
 
   @override
   Widget build(BuildContext context) {
@@ -28,10 +24,7 @@ class TrimlyButton extends StatelessWidget {
         ),
         child: Text(
           text,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
       ),
     );

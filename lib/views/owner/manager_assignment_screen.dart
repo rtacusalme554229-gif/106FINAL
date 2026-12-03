@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -13,14 +12,12 @@ class ManagerAssignmentScreen extends StatefulWidget {
       _ManagerAssignmentScreenState();
 }
 
-class _ManagerAssignmentScreenState
-    extends State<ManagerAssignmentScreen> {
+class _ManagerAssignmentScreenState extends State<ManagerAssignmentScreen> {
   final _uidController = TextEditingController();
   final _db = FirebaseFirestore.instance;
   bool _saving = false;
 
-  String get _shopId =>
-      FirebaseAuth.instance.currentUser!.uid;
+  String get _shopId => FirebaseAuth.instance.currentUser!.uid;
 
   @override
   void dispose() {
@@ -30,9 +27,7 @@ class _ManagerAssignmentScreenState
 
   void _message(String value) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(value)),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
 
   Future<void> _assign() async {
@@ -75,18 +70,14 @@ class _ManagerAssignmentScreenState
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Remove Manager?'),
-        content: const Text(
-          'This account will lose shop management access.',
-        ),
+        content: const Text('This account will lose shop management access.'),
         actions: [
           TextButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Remove'),
           ),
         ],
@@ -142,9 +133,7 @@ class _ManagerAssignmentScreenState
           ElevatedButton.icon(
             onPressed: _saving ? null : _assign,
             icon: const Icon(Icons.person_add),
-            label: Text(
-              _saving ? 'Assigning...' : 'Assign Manager',
-            ),
+            label: Text(_saving ? 'Assigning...' : 'Assign Manager'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
@@ -168,15 +157,11 @@ class _ManagerAssignmentScreenState
                 .snapshots(),
             builder: (context, snapshot) {
               if (snapshot.hasError) {
-                return Text(
-                  'Unable to load managers: ${snapshot.error}',
-                );
+                return Text('Unable to load managers: ${snapshot.error}');
               }
 
               if (!snapshot.hasData) {
-                return const Center(
-                  child: CircularProgressIndicator(),
-                );
+                return const Center(child: CircularProgressIndicator());
               }
 
               final managers = snapshot.data!.docs;

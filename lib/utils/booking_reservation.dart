@@ -1,4 +1,3 @@
-
 class BookingReservation {
   static const int slotMinutes = 15;
 
@@ -11,11 +10,9 @@ class BookingReservation {
   }
 
   static String timeKey(DateTime dateTime) {
-    final hour =
-        dateTime.hour.toString().padLeft(2, '0');
+    final hour = dateTime.hour.toString().padLeft(2, '0');
 
-    final minute =
-        dateTime.minute.toString().padLeft(2, '0');
+    final minute = dateTime.minute.toString().padLeft(2, '0');
 
     return '$hour$minute';
   }
@@ -35,16 +32,14 @@ class BookingReservation {
   }
 
   static int requiredSlotCount(int durationMinutes) {
-    if (durationMinutes < 5 ||
-        durationMinutes > 480) {
+    if (durationMinutes < 5 || durationMinutes > 480) {
       throw ArgumentError(
         'Service duration must be between '
         '5 and 480 minutes.',
       );
     }
 
-    return (durationMinutes + slotMinutes - 1) ~/
-        slotMinutes;
+    return (durationMinutes + slotMinutes - 1) ~/ slotMinutes;
   }
 
   static List<String> requiredSlots({
@@ -58,25 +53,17 @@ class BookingReservation {
       );
     }
 
-    final count = requiredSlotCount(
-      durationMinutes,
-    );
+    final count = requiredSlotCount(durationMinutes);
 
     final result = <String>[];
 
     for (var index = 0; index < count; index++) {
-      final slotStart = start.add(
-        Duration(
-          minutes: index * slotMinutes,
-        ),
-      );
+      final slotStart = start.add(Duration(minutes: index * slotMinutes));
 
       if (slotStart.year != start.year ||
           slotStart.month != start.month ||
           slotStart.day != start.day) {
-        throw ArgumentError(
-          'Appointments cannot cross midnight.',
-        );
+        throw ArgumentError('Appointments cannot cross midnight.');
       }
 
       result.add(timeKey(slotStart));
@@ -91,18 +78,14 @@ class BookingReservation {
   }) {
     requiredSlotCount(durationMinutes);
 
-    return start.add(
-      Duration(minutes: durationMinutes),
-    );
+    return start.add(Duration(minutes: durationMinutes));
   }
 
   static bool hasConflict({
     required Map<String, dynamic> occupiedSlots,
     required List<String> requestedSlots,
   }) {
-    return requestedSlots.any(
-      occupiedSlots.containsKey,
-    );
+    return requestedSlots.any(occupiedSlots.containsKey);
   }
 
   static Map<String, dynamic> reserveSlots({
@@ -111,16 +94,11 @@ class BookingReservation {
     required String appointmentId,
   }) {
     if (appointmentId.isEmpty) {
-      throw ArgumentError(
-        'Appointment ID cannot be empty.',
-      );
+      throw ArgumentError('Appointment ID cannot be empty.');
     }
 
-    if (requestedSlots.toSet().length !=
-        requestedSlots.length) {
-      throw ArgumentError(
-        'Duplicate reservation slots detected.',
-      );
+    if (requestedSlots.toSet().length != requestedSlots.length) {
+      throw ArgumentError('Duplicate reservation slots detected.');
     }
 
     if (hasConflict(
@@ -133,9 +111,7 @@ class BookingReservation {
       );
     }
 
-    final updated = Map<String, dynamic>.from(
-      existingSlots,
-    );
+    final updated = Map<String, dynamic>.from(existingSlots);
 
     for (final slot in requestedSlots) {
       updated[slot] = appointmentId;
@@ -149,9 +125,7 @@ class BookingReservation {
     required List<String> reservedSlots,
     required String appointmentId,
   }) {
-    final updated = Map<String, dynamic>.from(
-      existingSlots,
-    );
+    final updated = Map<String, dynamic>.from(existingSlots);
 
     for (final slot in reservedSlots) {
       if (updated[slot] != appointmentId) {

@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -17,12 +16,10 @@ class BarberScheduleScreen extends StatefulWidget {
   });
 
   @override
-  State<BarberScheduleScreen> createState() =>
-      _BarberScheduleScreenState();
+  State<BarberScheduleScreen> createState() => _BarberScheduleScreenState();
 }
 
-class _BarberScheduleScreenState
-    extends State<BarberScheduleScreen> {
+class _BarberScheduleScreenState extends State<BarberScheduleScreen> {
   static const _dayNames = [
     'Monday',
     'Tuesday',
@@ -44,12 +41,12 @@ class _BarberScheduleScreenState
   bool _loading = true;
   bool _saving = false;
 
-  DocumentReference<Map<String, dynamic>> get _barberRef =>
-      FirebaseFirestore.instance
-          .collection('barbershops')
-          .doc(widget.shopId)
-          .collection('barbers')
-          .doc(widget.barberId);
+  DocumentReference<Map<String, dynamic>> get _barberRef => FirebaseFirestore
+      .instance
+      .collection('barbershops')
+      .doc(widget.shopId)
+      .collection('barbers')
+      .doc(widget.barberId);
 
   @override
   void initState() {
@@ -76,25 +73,17 @@ class _BarberScheduleScreenState
             ..addAll(days.whereType<int>());
         }
 
-        _startMinute =
-            schedule['startMinute'] as int? ?? _startMinute;
-        _endMinute =
-            schedule['endMinute'] as int? ?? _endMinute;
-        _hasBreak =
-            schedule['hasBreak'] as bool? ?? _hasBreak;
+        _startMinute = schedule['startMinute'] as int? ?? _startMinute;
+        _endMinute = schedule['endMinute'] as int? ?? _endMinute;
+        _hasBreak = schedule['hasBreak'] as bool? ?? _hasBreak;
         _breakStartMinute =
-            schedule['breakStartMinute'] as int? ??
-                _breakStartMinute;
-        _breakEndMinute =
-            schedule['breakEndMinute'] as int? ??
-                _breakEndMinute;
+            schedule['breakStartMinute'] as int? ?? _breakStartMinute;
+        _breakEndMinute = schedule['breakEndMinute'] as int? ?? _breakEndMinute;
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Unable to load schedule: $error'),
-          ),
+          SnackBar(content: Text('Unable to load schedule: $error')),
         );
       }
     } finally {
@@ -106,10 +95,8 @@ class _BarberScheduleScreenState
 
   String _formatMinute(int minutes) {
     final hour = minutes ~/ 60;
-    final minute =
-        (minutes % 60).toString().padLeft(2, '0');
-    final displayHour =
-        hour % 12 == 0 ? 12 : hour % 12;
+    final minute = (minutes % 60).toString().padLeft(2, '0');
+    final displayHour = hour % 12 == 0 ? 12 : hour % 12;
 
     return '$displayHour:$minute '
         '${hour >= 12 ? 'PM' : 'AM'}';
@@ -121,10 +108,7 @@ class _BarberScheduleScreenState
   }) async {
     final result = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay(
-        hour: current ~/ 60,
-        minute: current % 60,
-      ),
+      initialTime: TimeOfDay(hour: current ~/ 60, minute: current % 60),
     );
 
     if (result == null || !mounted) return;
@@ -134,9 +118,7 @@ class _BarberScheduleScreenState
     if (minutes % 15 != 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Please choose a time at a 15-minute interval.',
-          ),
+          content: Text('Please choose a time at a 15-minute interval.'),
         ),
       );
       return;
@@ -145,21 +127,14 @@ class _BarberScheduleScreenState
     setState(() => onPick(minutes));
   }
 
-  Widget _timeField(
-    String label,
-    int value,
-    ValueChanged<int> onPick,
-  ) {
+  Widget _timeField(String label, int value, ValueChanged<int> onPick) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(label),
       trailing: OutlinedButton(
         onPressed: _saving
             ? null
-            : () => _pickTime(
-                  current: value,
-                  onPick: onPick,
-                ),
+            : () => _pickTime(current: value, onPick: onPick),
         child: Text(_formatMinute(value)),
       ),
     );
@@ -174,9 +149,7 @@ class _BarberScheduleScreenState
     }
 
     if (_startMinute >= _endMinute) {
-      _showError(
-        'Closing time must be after opening time.',
-      );
+      _showError('Closing time must be after opening time.');
       return;
     }
 
@@ -184,9 +157,7 @@ class _BarberScheduleScreenState
         !(_startMinute < _breakStartMinute &&
             _breakStartMinute < _breakEndMinute &&
             _breakEndMinute < _endMinute)) {
-      _showError(
-        'The break must fit strictly inside working hours.',
-      );
+      _showError('The break must fit strictly inside working hours.');
       return;
     }
 
@@ -221,9 +192,8 @@ class _BarberScheduleScreenState
   void _showError(String message) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -236,18 +206,13 @@ class _BarberScheduleScreenState
         foregroundColor: AppColors.primary,
       ),
       body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(),
-            )
+          ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [
                 const Text(
                   'Working Days',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
 
@@ -277,10 +242,7 @@ class _BarberScheduleScreenState
 
                 const Text(
                   'Working Hours',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
 
                 _timeField(
@@ -317,14 +279,12 @@ class _BarberScheduleScreenState
                   _timeField(
                     'Break starts',
                     _breakStartMinute,
-                    (value) =>
-                        _breakStartMinute = value,
+                    (value) => _breakStartMinute = value,
                   ),
                   _timeField(
                     'Break ends',
                     _breakEndMinute,
-                    (value) =>
-                        _breakEndMinute = value,
+                    (value) => _breakEndMinute = value,
                   ),
                 ],
 
@@ -338,11 +298,7 @@ class _BarberScheduleScreenState
                     padding: const EdgeInsets.all(16),
                   ),
                   icon: const Icon(Icons.save_outlined),
-                  label: Text(
-                    _saving
-                        ? 'Saving...'
-                        : 'Save Working Schedule',
-                  ),
+                  label: Text(_saving ? 'Saving...' : 'Save Working Schedule'),
                 ),
 
                 const SizedBox(height: 12),
@@ -351,9 +307,7 @@ class _BarberScheduleScreenState
                   'Schedule times use the barbershop’s '
                   'local time. Existing appointments '
                   'are not changed by editing a schedule.',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                  ),
+                  style: TextStyle(color: AppColors.textSecondary),
                 ),
               ],
             ),

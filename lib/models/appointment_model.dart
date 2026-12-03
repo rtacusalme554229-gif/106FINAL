@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class AppointmentModel {
@@ -15,7 +14,6 @@ class AppointmentModel {
 
   String status;
 
-  // Phase 8B: Duration and reservation details
   final int? durationMinutes;
   final DateTime? endDateTime;
   final List<String> reservedSlotIds;
@@ -41,9 +39,7 @@ class AppointmentModel {
     DocumentSnapshot<Map<String, dynamic>> document,
   ) {
     final data = document.data()!;
-
     final rawEndDateTime = data['endDateTime'];
-
     final rawReservedSlots = data['reservedSlotIds'];
 
     return AppointmentModel(
@@ -55,53 +51,61 @@ class AppointmentModel {
       serviceName: data['serviceName'] as String,
       barberId: data['barberId'] as String,
       barberName: data['barberName'] as String,
-      appointmentDateTime:
-          (data['appointmentDateTime'] as Timestamp)
-              .toDate(),
+      appointmentDateTime: (data['appointmentDateTime'] as Timestamp).toDate(),
       price: (data['price'] as num).toDouble(),
       status: data['status'] as String? ?? 'pending',
 
-      durationMinutes:
-          data['durationMinutes'] is num
-              ? (data['durationMinutes'] as num).toInt()
-              : null,
-
-      endDateTime: rawEndDateTime is Timestamp
-          ? rawEndDateTime.toDate()
+      durationMinutes: data['durationMinutes'] is num
+          ? (data['durationMinutes'] as num).toInt()
           : null,
 
+      endDateTime: rawEndDateTime is Timestamp ? rawEndDateTime.toDate() : null,
+
       reservedSlotIds: rawReservedSlots is List
-          ? rawReservedSlots
-              .whereType<String>()
-              .toList()
+          ? rawReservedSlots.whereType<String>().toList()
           : const [],
     );
   }
 
-  // Appointment ending time.
-  // Older appointments may not have a saved duration.
   DateTime? get calculatedEndDateTime {
     if (endDateTime != null) {
       return endDateTime;
     }
 
-    if (durationMinutes != null &&
-        durationMinutes! > 0) {
-      return appointmentDateTime.add(
-        Duration(minutes: durationMinutes!),
-      );
+    if (durationMinutes != null && durationMinutes! > 0) {
+      return appointmentDateTime.add(Duration(minutes: durationMinutes!));
     }
 
     return null;
   }
 
-  // Pending and approved appointments occupy time.
   bool get occupiesTime {
-    return status == 'pending' ||
-        status == 'approved';
+    return status == 'pending' || status == 'approved';
   }
 
   bool get hasReservation {
     return reservedSlotIds.isNotEmpty;
+  }
+
+  // PHASE 9: APPOINTMENT LIFECYCLE
+
+  bool get isPending => status == 'pending';
+
+  bool get isApproved => status == 'approved';
+
+  bool get isCompleted => status == 'completed';
+
+  bool get isCancelled => status == 'cancelled';
+
+  bool get isRejected => status == 'rejected';
+
+  bool get isFinished {
+    return isCompleted || isCancelled || isRejected;
+  }
+
+  bool get canComplete {
+    final end = endDateTime;
+
+    return isApproved && end != null && !DateTime.now().isBefore(end);
   }
 }

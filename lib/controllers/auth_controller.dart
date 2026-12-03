@@ -1,16 +1,13 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class AuthController {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore =
-      FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   User? get currentUser => _auth.currentUser;
 
-  Stream<User?> get authStateChanges =>
-      _auth.authStateChanges();
+  Stream<User?> get authStateChanges => _auth.authStateChanges();
 
   Future<UserCredential> register({
     required String fullName,
@@ -29,8 +26,7 @@ class AuthController {
       throw Exception('Invalid account type.');
     }
 
-    final credential =
-        await _auth.createUserWithEmailAndPassword(
+    final credential = await _auth.createUserWithEmailAndPassword(
       email: cleanEmail,
       password: password,
     );
@@ -47,8 +43,7 @@ class AuthController {
         'fullName': cleanName,
         'email': cleanEmail,
         'role': role,
-        'approvalStatus':
-            role == 'owner' ? 'pending' : 'not_required',
+        'approvalStatus': role == 'owner' ? 'pending' : 'not_required',
         'createdAt': FieldValue.serverTimestamp(),
       });
 
@@ -57,9 +52,7 @@ class AuthController {
       // Authentication may have succeeded even if Firestore
       // failed. Keep the user signed in so the failure
       // can be diagnosed rather than silently retrying.
-      throw Exception(
-        'Account created, but profile setup failed: $error',
-      );
+      throw Exception('Account created, but profile setup failed: $error');
     }
 
     return credential;
@@ -79,8 +72,7 @@ class AuthController {
     final user = _auth.currentUser;
     if (user == null) return null;
 
-    final document =
-        await _firestore.collection('users').doc(user.uid).get();
+    final document = await _firestore.collection('users').doc(user.uid).get();
 
     return document.data();
   }

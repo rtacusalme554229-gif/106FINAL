@@ -7,26 +7,21 @@ import '../../models/service_model.dart';
 import '../../models/barber_model.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/booking_availability.dart';
+import '../../widgets/barber_avatar.dart';
+import '../../widgets/service_image.dart';
 
 class BookingScreen extends StatefulWidget {
   final BarbershopModel shop;
 
-  const BookingScreen({
-    super.key,
-    required this.shop,
-  });
+  const BookingScreen({super.key, required this.shop});
 
   @override
-  State<BookingScreen> createState() =>
-      _BookingScreenState();
+  State<BookingScreen> createState() => _BookingScreenState();
 }
 
 class _BookingScreenState extends State<BookingScreen> {
-  final BookingController _bookingController =
-      BookingController();
-
-  final LiveShopController _shopController =
-      LiveShopController();
+  final _bookingController = BookingController();
+  final _shopController = LiveShopController();
 
   late final Stream<List<ServiceModel>> _servicesStream;
   late final Stream<List<BarberModel>> _barbersStream;
@@ -44,12 +39,23 @@ class _BookingScreenState extends State<BookingScreen> {
   void initState() {
     super.initState();
 
-    _servicesStream =
-        _shopController.watchServices(widget.shop.id);
-
-    _barbersStream =
-        _shopController.watchActiveBarbers(widget.shop.id);
+    _servicesStream = _shopController.watchServices(widget.shop.id);
+    _barbersStream = _shopController.watchActiveBarbers(widget.shop.id);
   }
+
+  String _formatDate(DateTime date) =>
+      MaterialLocalizations.of(context).formatMediumDate(date);
+
+  String _formatTime(DateTime date) => BookingAvailability.formatTime(date);
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  // REFRESH AVAILABLE TIME SLOTS
 
   void _refreshAvailableSlots() {
     _selectedTime = null;
@@ -58,15 +64,12 @@ class _BookingScreenState extends State<BookingScreen> {
     final barber = _selectedBarber;
     final date = _selectedDate;
 
-    if (service == null ||
-        barber == null ||
-        date == null) {
+    if (service == null || barber == null || date == null) {
       _availableSlotsStream = null;
       return;
     }
 
-    _availableSlotsStream =
-        _bookingController.watchAvailableSlots(
+    _availableSlotsStream = _bookingController.watchAvailableSlots(
       shopId: widget.shop.id,
       barberId: barber.id,
       date: date,
@@ -74,45 +77,21 @@ class _BookingScreenState extends State<BookingScreen> {
     );
   }
 
-  void _showMessage(String message) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
-  }
-
-  Widget _title(String text) {
-    return Text(
-      text,
-      style: const TextStyle(
-        fontSize: 19,
-        fontWeight: FontWeight.bold,
-        color: AppColors.textDark,
-      ),
-    );
-  }
-
-  String _formatDate(DateTime date) {
-    return '${date.month}/${date.day}/${date.year}';
-  }
+  // DATE PICKER
 
   Future<void> _pickDate() async {
     if (_isSubmitting) return;
 
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
 
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate ?? now,
-      firstDate: DateTime(
-        now.year,
-        now.month,
-        now.day,
-      ),
-      lastDate: now.add(
-        const Duration(days: 60),
-      ),
+      initialDate: _selectedDate != null && !_selectedDate!.isBefore(today)
+          ? _selectedDate!
+          : today,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 60)),
     );
 
     if (!mounted || picked == null) return;
@@ -123,107 +102,143 @@ class _BookingScreenState extends State<BookingScreen> {
     });
   }
 
+  // SUBMIT BOOKING
+
   Future<void> _submitBooking() async {
     if (_isSubmitting) return;
 
     final service = _selectedService;
     final barber = _selectedBarber;
-    final dateTime = _selectedTime;
+    final time = _selectedTime;
 
-    if (service == null ||
-        barber == null ||
-        _selectedDate == null ||
-        dateTime == null) {
-      _showMessage(
-        'Please complete all booking details.',
-      );
+    if (service == null || barber == null || time == null) {
+      _showMessage('Please complete all booking details.');
       return;
     }
 
-    if (_bookingController.isSlotInPast(dateTime)) {
-      _showMessage(
-        'Please choose a future appointment time.',
-      );
+    if (!time.isAfter(DateTime.now())) {
+      _showMessage('Please select a future appointment time.');
       return;
     }
 
-    setState(() {
-      _isSubmitting = true;
-    });
+    final formattedDate = _formatDate(time);
+    final formattedTime = _formatTime(time);
+
+    setState(() => _isSubmitting = true);
 
     try {
       await _bookingController.requestAppointment(
         shop: widget.shop,
         service: service,
         barber: barber,
-        dateTime: dateTime,
+        dateTime: time,
       );
-
-      if (!mounted) return;
-
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) {
-          return AlertDialog(
-            title: const Text(
-              'Booking Request Sent!',
-            ),
-            content: Text(
-              'Your appointment has been saved!\n\n'
-              'Service: ${service.name}\n'
-              'Barber: ${barber.name}\n'
-              'Date: ${_formatDate(dateTime)}\n'
-              'Time: ${BookingAvailability.formatTime(dateTime)}\n'
-              'Status: Pending\n\n'
-              'Your request is waiting for approval.\n\n'
-              'Payment will be made at the barbershop.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                },
-                child: const Text('Done'),
-              ),
-            ],
-          );
-        },
-      );
-
-      if (!mounted) return;
-
-      Navigator.pop(context);
     } catch (error) {
-      _showMessage(
-        error.toString().replaceFirst(
-          'Exception: ',
-          '',
-        ),
-      );
+      if (!mounted) return;
 
-      if (mounted) {
-        setState(() {
-          _refreshAvailableSlots();
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-        });
-      }
+      setState(() {
+        _isSubmitting = false;
+        _refreshAvailableSlots();
+      });
+
+      _showMessage(error.toString().replaceFirst('Exception: ', ''));
+
+      return;
     }
+
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        icon: const Icon(
+          Icons.check_circle_outline,
+          color: AppColors.primary,
+          size: 50,
+        ),
+        title: const Text('Booking Request Sent!'),
+        content: Text(
+          'Service: ${service.name}\n'
+          'Barber: ${barber.name}\n'
+          'Date: $formattedDate\n'
+          'Time: $formattedTime\n\n'
+          'Status: Pending approval\n\n'
+          'Payment will be made at the barbershop.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted) return;
+
+    Navigator.pop(context);
   }
 
-  Widget _serviceSelection() {
+  // REUSABLE SECTION
+
+  Widget _section(String title, Widget child) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+
+  // REUSABLE SELECTION CARD
+  // Supports both service and barber photos.
+
+  Widget _option({
+    required String title,
+    required String subtitle,
+    required Widget leading,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Card(
+      color: selected ? AppColors.lightGreen : Colors.white,
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(12),
+        leading: leading,
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(subtitle),
+        trailing: Icon(
+          selected ? Icons.check_circle : Icons.radio_button_unchecked,
+          color: AppColors.primary,
+        ),
+        onTap: _isSubmitting ? null : onTap,
+      ),
+    );
+  }
+
+  // SERVICE SELECTION WITH PHOTOS
+
+  Widget _services() {
     return StreamBuilder<List<ServiceModel>>(
       stream: _servicesStream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Text(
-            'Unable to load services: ${snapshot.error}',
-          );
+          return const Text('Unable to load services.');
         }
 
         if (!snapshot.hasData) {
@@ -236,57 +251,38 @@ class _BookingScreenState extends State<BookingScreen> {
           return const Text('No services available.');
         }
 
-        final selectedId = services.any(
-          (service) =>
-              service.id == _selectedService?.id,
-        )
-            ? _selectedService?.id
-            : null;
-
-        return RadioGroup<String>(
-          groupValue: selectedId,
-          onChanged: _isSubmitting
-              ? (_) {}
-              : (serviceId) {
-                  if (serviceId == null) return;
-
-                  final selected = services.firstWhere(
-                    (service) =>
-                        service.id == serviceId,
-                  );
-
-                  setState(() {
-                    _selectedService = selected;
-                    _refreshAvailableSlots();
-                  });
-                },
-          child: Column(
-            children: services.map((service) {
-              return RadioListTile<String>(
-                title: Text(service.name),
-                subtitle: Text(
+        return Column(
+          children: services.map((service) {
+            return _option(
+              title: service.name,
+              subtitle:
                   '${service.durationMinutes} min • '
-                  '₱${service.price.toStringAsFixed(0)}',
-                ),
-                value: service.id,
-                enabled: !_isSubmitting,
-                activeColor: AppColors.primary,
-              );
-            }).toList(),
-          ),
+                  '₱${service.price.toStringAsFixed(2)}',
+
+              // PHASE 11F.5: DISPLAY SERVICE PHOTO
+              leading: ServiceImage(imageUrl: service.imageUrl, size: 56),
+
+              selected: _selectedService?.id == service.id,
+
+              onTap: () => setState(() {
+                _selectedService = service;
+                _refreshAvailableSlots();
+              }),
+            );
+          }).toList(),
         );
       },
     );
   }
 
-  Widget _barberSelection() {
+  // BARBER SELECTION WITH PROFILE PHOTOS
+
+  Widget _barbers() {
     return StreamBuilder<List<BarberModel>>(
       stream: _barbersStream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Text(
-            'Unable to load barbers: ${snapshot.error}',
-          );
+          return const Text('Unable to load barbers.');
         }
 
         if (!snapshot.hasData) {
@@ -296,279 +292,157 @@ class _BookingScreenState extends State<BookingScreen> {
         final barbers = snapshot.data!;
 
         if (barbers.isEmpty) {
-          return const Text(
-            'No active barbers available.',
-          );
-        }
-
-        final selectedId = barbers.any(
-          (barber) =>
-              barber.id == _selectedBarber?.id,
-        )
-            ? _selectedBarber?.id
-            : null;
-
-        return RadioGroup<String>(
-          groupValue: selectedId,
-          onChanged: _isSubmitting
-              ? (_) {}
-              : (barberId) {
-                  if (barberId == null) return;
-
-                  final selected = barbers.firstWhere(
-                    (barber) => barber.id == barberId,
-                  );
-
-                  setState(() {
-                    _selectedBarber = selected;
-                    _refreshAvailableSlots();
-                  });
-                },
-          child: Column(
-            children: barbers.map((barber) {
-              return RadioListTile<String>(
-                title: Text(barber.name),
-                subtitle: Text(barber.specialization),
-                value: barber.id,
-                enabled: !_isSubmitting,
-                activeColor: AppColors.primary,
-              );
-            }).toList(),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _timeSelection() {
-    if (_selectedService == null) {
-      return const Text(
-        'Please select a service first.',
-      );
-    }
-
-    if (_selectedBarber == null) {
-      return const Text(
-        'Please choose a barber first.',
-      );
-    }
-
-    if (_selectedDate == null) {
-      return const Text(
-        'Please select a date first.',
-      );
-    }
-
-    return StreamBuilder<List<DateTime>>(
-      stream: _availableSlotsStream,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Text(
-            'Unable to load available times:\n'
-            '${snapshot.error}',
-            style: const TextStyle(
-              color: Colors.red,
-            ),
-          );
-        }
-
-        if (snapshot.connectionState ==
-                ConnectionState.waiting ||
-            !snapshot.hasData) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(
-              vertical: 20,
-            ),
-            child: Center(
-              child: CircularProgressIndicator(
-                color: AppColors.primary,
-              ),
-            ),
-          );
-        }
-
-        final slots = snapshot.data!;
-
-        final selectedTime = _selectedTime;
-
-        if (selectedTime != null &&
-            !slots.any(
-              (slot) =>
-                  slot.isAtSameMomentAs(selectedTime),
-            )) {
-          WidgetsBinding.instance.addPostFrameCallback(
-            (_) {
-              if (!mounted) return;
-
-              if (_selectedTime == selectedTime &&
-                  !_isSubmitting) {
-                setState(() {
-                  _selectedTime = null;
-                });
-
-                _showMessage(
-                  'The selected time is no longer available.',
-                );
-              }
-            },
-          );
-        }
-
-        if (slots.isEmpty) {
-          return Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: AppColors.lightGreen,
-              ),
-            ),
-            child: const Column(
-              children: [
-                Icon(
-                  Icons.event_busy_outlined,
-                  size: 36,
-                  color: AppColors.textSecondary,
-                ),
-                SizedBox(height: 10),
-                Text(
-                  'No available times for this date.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                SizedBox(height: 6),
-                Text(
-                  'Please try another date or barber.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          );
+          return const Text('No active barbers available.');
         }
 
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${slots.length} available start times',
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: slots.map((dateTime) {
-                final selected =
-                    _selectedTime != null &&
-                    _selectedTime!
-                        .isAtSameMomentAs(dateTime);
+          children: barbers.map((barber) {
+            return _option(
+              title: barber.name,
+              subtitle: barber.specialization,
 
-                return ChoiceChip(
-                  label: Text(
-                    BookingAvailability.formatTime(
-                      dateTime,
-                    ),
-                  ),
-                  selected: selected,
-                  selectedColor: AppColors.lightGreen,
-                  onSelected: _isSubmitting
-                      ? null
-                      : (isSelected) {
-                          setState(() {
-                            _selectedTime = isSelected
-                                ? dateTime
-                                : null;
-                          });
-                        },
-                );
-              }).toList(),
-            ),
-          ],
+              // BARBER PROFILE PHOTO
+              leading: BarberAvatar(imageUrl: barber.imageUrl, radius: 23),
+
+              selected: _selectedBarber?.id == barber.id,
+
+              onTap: () => setState(() {
+                _selectedBarber = barber;
+                _refreshAvailableSlots();
+              }),
+            );
+          }).toList(),
         );
       },
     );
   }
 
-  Widget _bookingSummary() {
-    final service = _selectedService;
+  // AVAILABLE TIME SLOTS
 
-    if (service == null) {
-      return const SizedBox.shrink();
+  Widget _timeSlots() {
+    final stream = _availableSlotsStream;
+
+    if (stream == null) {
+      return const Text('Select a service, barber, and date first.');
     }
 
-    final endTime = _selectedTime?.add(
-      Duration(
-        minutes: service.durationMinutes,
-      ),
-    );
+    return StreamBuilder<List<DateTime>>(
+      stream: stream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Text('Unable to load times. Select the date again.');
+        }
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: AppColors.lightGreen,
+        if (snapshot.connectionState == ConnectionState.waiting ||
+            !snapshot.hasData) {
+          return const LinearProgressIndicator();
+        }
+
+        final slots = snapshot.data!;
+        final selected = _selectedTime;
+
+        // Clear selected time if it becomes unavailable.
+        if (selected != null && !slots.contains(selected)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted &&
+                !_isSubmitting &&
+                _availableSlotsStream == stream &&
+                _selectedTime == selected) {
+              setState(() => _selectedTime = null);
+
+              _showMessage('Selected time is no longer available.');
+            }
+          });
+        }
+
+        if (slots.isEmpty) {
+          return const Text('No available times. Try another date or barber.');
+        }
+
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: slots.map((time) {
+            final selected = _selectedTime == time;
+
+            return ChoiceChip(
+              label: Text(_formatTime(time)),
+              selected: selected,
+              showCheckmark: false,
+              selectedColor: AppColors.primary,
+              labelStyle: TextStyle(
+                color: selected ? Colors.white : AppColors.primary,
+              ),
+              onSelected: _isSubmitting
+                  ? null
+                  : (value) {
+                      setState(() {
+                        _selectedTime = value ? time : null;
+                      });
+                    },
+            );
+          }).toList(),
+        );
+      },
+    );
+  }
+
+  // APPOINTMENT SUMMARY
+
+  Widget _summary() {
+    final service = _selectedService;
+    final time = _selectedTime;
+
+    final end = time != null && service != null
+        ? time.add(Duration(minutes: service.durationMinutes))
+        : null;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Appointment Summary',
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+            ),
+
+            const Divider(height: 24),
+
+            Text('Service: ${service?.name ?? 'Not selected'}'),
+
+            Text('Barber: ${_selectedBarber?.name ?? 'Not selected'}'),
+
+            Text(
+              'Date: ${_selectedDate == null ? 'Not selected' : _formatDate(_selectedDate!)}',
+            ),
+
+            Text('Time: ${time == null ? 'Not selected' : _formatTime(time)}'),
+
+            if (end != null) Text('End time: ${_formatTime(end)}'),
+
+            const Divider(height: 24),
+
+            Text(
+              'Total: ${service == null ? '—' : '₱${service.price.toStringAsFixed(2)}'}',
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 23,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
+            const Text('Payment at the barbershop only.'),
+          ],
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _title('Booking Summary'),
-          const SizedBox(height: 12),
-          Text('Service: ${service.name}'),
-          Text(
-            'Barber: '
-            '${_selectedBarber?.name ?? "Not selected"}',
-          ),
-          Text(
-            'Date: '
-            '${_selectedDate == null ? "Not selected" : _formatDate(_selectedDate!)}',
-          ),
-          Text(
-            'Start Time: '
-            '${_selectedTime == null ? "Not selected" : BookingAvailability.formatTime(_selectedTime!)}',
-          ),
-          Text(
-            'End Time: '
-            '${endTime == null ? "Not selected" : BookingAvailability.formatTime(endTime)}',
-          ),
-          Text(
-            'Duration: ${service.durationMinutes} minutes',
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Total: '
-            '₱${service.price.toStringAsFixed(0)}',
-            style: const TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-              color: AppColors.primary,
-            ),
-          ),
-          const SizedBox(height: 5),
-          const Text(
-            'Payment at barbershop only',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12,
-            ),
-          ),
-        ],
       ),
     );
   }
+
+  // MAIN SCREEN
 
   @override
   Widget build(BuildContext context) {
@@ -581,96 +455,112 @@ class _BookingScreenState extends State<BookingScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Book Appointment'),
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.primary,
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
+
+      appBar: AppBar(title: const Text('Book Appointment')),
+
+      body: SafeArea(
+        bottom: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 800),
+
+            // Keep booking widgets mounted while scrolling.
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
-              children: [
-                Text(
-                  widget.shop.name,
-                  style: const TextStyle(
-                    fontSize: 23,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Choose your service, barber, '
-                  'and available schedule.',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 28),
-                _title('1. Select Service'),
-                const SizedBox(height: 12),
-                _serviceSelection(),
-                const SizedBox(height: 25),
-                _title('2. Choose Barber'),
-                const SizedBox(height: 12),
-                _barberSelection(),
-                const SizedBox(height: 25),
-                _title('3. Select Date'),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed:
-                      _isSubmitting ? null : _pickDate,
-                  icon: const Icon(
-                    Icons.calendar_month,
-                  ),
-                  label: Text(
-                    _selectedDate == null
-                        ? 'Choose Appointment Date'
-                        : _formatDate(_selectedDate!),
-                  ),
-                ),
-                const SizedBox(height: 25),
-                _title('4. Select Time'),
-                const SizedBox(height: 12),
-                _timeSelection(),
-                const SizedBox(height: 30),
-                _bookingSummary(),
-                const SizedBox(height: 25),
-              ],
-            ),
-          ),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            color: Colors.white,
-            child: SafeArea(
-              top: false,
-              child: ElevatedButton(
-                onPressed:
-                    canSubmit ? _submitBooking : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.all(17),
-                ),
-                child: _isSubmitting
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'YOUR SELECTED BARBERSHOP',
+                          style: TextStyle(color: AppColors.lightGreen),
                         ),
-                      )
-                    : const Text(
-                        'Request Appointment',
+
+                        const SizedBox(height: 8),
+
+                        Text(
+                          widget.shop.name,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 25,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+
+                        Text(
+                          widget.shop.location,
+                          style: const TextStyle(color: AppColors.lightGreen),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 28),
+
+                  _section('1. Select Service', _services()),
+
+                  _section('2. Choose Barber', _barbers()),
+
+                  _section(
+                    '3. Select Date',
+                    OutlinedButton.icon(
+                      onPressed: _isSubmitting ? null : _pickDate,
+                      icon: const Icon(Icons.calendar_month_outlined),
+                      label: Text(
+                        _selectedDate == null
+                            ? 'Choose Appointment Date'
+                            : _formatDate(_selectedDate!),
                       ),
+                    ),
+                  ),
+
+                  _section('4. Select Time', _timeSlots()),
+
+                  _summary(),
+                ],
               ),
             ),
           ),
-        ],
+        ),
+      ),
+
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Align(
+            alignment: Alignment.center,
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: canSubmit ? _submitBooking : null,
+                  icon: _isSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.calendar_month_outlined),
+                  label: Text(
+                    _isSubmitting ? 'Submitting...' : 'Request Appointment',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
