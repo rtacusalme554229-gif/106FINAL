@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/live_shop_controller.dart';
 import '../../models/barbershop_model.dart';
 import '../../utils/app_colors.dart';
+import '../../utils/barber_specializations.dart';
 import '../../widgets/auth_brand.dart';
 import '../../widgets/barbershop_card.dart';
 
@@ -25,6 +26,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   late final Stream<List<BarbershopModel>> _shopsStream;
 
   String _searchText = '';
+  String _selectedSkill = 'All';
 
   @override
   void initState() {
@@ -38,8 +40,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     _searchController.dispose();
     super.dispose();
   }
-
-  // NAVIGATION
 
   void _openShop(BarbershopModel shop) {
     Navigator.push(
@@ -62,11 +62,12 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     );
   }
 
-  void _clearSearch() {
+  void _clearFilters() {
     _searchController.clear();
 
     setState(() {
       _searchText = '';
+      _selectedSkill = 'All';
     });
   }
 
@@ -81,7 +82,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
             child: AuthBrand(compact: true),
           ),
         ),
-
         Material(
           color: AppColors.lightGreen,
           shape: const CircleBorder(),
@@ -117,7 +117,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
               },
             ),
           ),
-
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -134,7 +133,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
               ),
             ),
           ),
-
           Padding(
             padding: EdgeInsets.all(wide ? 32 : 24),
             child: ConstrainedBox(
@@ -147,13 +145,11 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                     style: TextStyle(
                       color: AppColors.lightGreen,
                       fontSize: 10,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.bold,
                       letterSpacing: 1.8,
                     ),
                   ),
-
                   const SizedBox(height: 12),
-
                   Text(
                     'Great cuts.\nEasy bookings.',
                     style: TextStyle(
@@ -161,24 +157,20 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                       fontSize: wide ? 38 : 30,
                       fontWeight: FontWeight.w800,
                       height: 1.15,
-                      letterSpacing: -1,
                     ),
                   ),
-
                   const SizedBox(height: 12),
-
                   const Text(
-                    'Find your preferred barber and '
-                    'book your next appointment.',
+                    'Discover your preferred services, '
+                    'find skilled barbers, and book '
+                    'your next appointment.',
                     style: TextStyle(
                       color: AppColors.lightGreen,
                       fontSize: 13,
                       height: 1.6,
                     ),
                   ),
-
                   const SizedBox(height: 20),
-
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -196,17 +188,11 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                           color: Colors.white,
                           size: 16,
                         ),
-
-                        SizedBox(width: 7),
-
+                        SizedBox(width: 8),
                         Flexible(
                           child: Text(
                             'Book at your convenience',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
+                            style: TextStyle(color: Colors.white, fontSize: 11),
                           ),
                         ),
                       ],
@@ -228,11 +214,9 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       controller: _searchController,
       textInputAction: TextInputAction.search,
       onChanged: (value) {
-        setState(() {
-          _searchText = value.trim();
-        });
+        setState(() => _searchText = value.trim());
       },
-      onSubmitted: (value) {
+      onSubmitted: (_) {
         FocusScope.of(context).unfocus();
       },
       decoration: InputDecoration(
@@ -240,8 +224,12 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
         prefixIcon: const Icon(Icons.search, color: AppColors.primary),
         suffixIcon: _searchText.isNotEmpty
             ? IconButton(
-                onPressed: _clearSearch,
                 tooltip: 'Clear search',
+                onPressed: () {
+                  _searchController.clear();
+
+                  setState(() => _searchText = '');
+                },
                 icon: const Icon(Icons.close),
               )
             : null,
@@ -249,107 +237,84 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
     );
   }
 
-  // EMPTY AND ERROR STATES
+  // SERVICE AND SPECIALIZATION FILTER
 
-  Widget _messageCard({
-    required IconData icon,
-    required String title,
-    required String message,
-    bool showClearButton = false,
-  }) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildSpecializationFilter() {
+    final skills = ['All', ...BarberSpecializations.options];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Center(
-              child: Container(
-                width: 76,
-                height: 76,
-                decoration: const BoxDecoration(
-                  color: AppColors.lightGreen,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, size: 38, color: AppColors.primary),
+            const Icon(Icons.tune, color: AppColors.primary, size: 20),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'Services & Specializations',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
             ),
-
-            const SizedBox(height: 18),
-
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textDark,
+            if (_selectedSkill != 'All')
+              TextButton(
+                onPressed: () {
+                  setState(() => _selectedSkill = 'All');
+                },
+                child: const Text('Reset'),
               ),
-            ),
-
-            const SizedBox(height: 8),
-
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 13,
-                height: 1.5,
-                color: AppColors.textSecondary,
-              ),
-            ),
-
-            if (showClearButton) ...[
-              const SizedBox(height: 20),
-
-              OutlinedButton(
-                onPressed: _clearSearch,
-                child: const Text('Clear Search'),
-              ),
-            ],
           ],
         ),
-      ),
+        const SizedBox(height: 6),
+        const Text(
+          'Find shops offering your preferred service '
+          'or barbers with the skills you need.',
+          style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+        ),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: skills.map((skill) {
+              final selected = _selectedSkill == skill;
+
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(skill),
+                  selected: selected,
+                  showCheckmark: false,
+                  selectedColor: AppColors.primary,
+                  backgroundColor: Colors.white,
+                  labelStyle: TextStyle(
+                    color: selected ? Colors.white : AppColors.textDark,
+                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                  ),
+                  side: BorderSide(
+                    color: selected ? AppColors.primary : AppColors.border,
+                  ),
+                  onSelected: (_) {
+                    setState(() => _selectedSkill = skill);
+                  },
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
     );
   }
 
-  // SHOP LIST
-
-  Widget _buildShopList(List<BarbershopModel> shops) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 720 ? 2 : 1;
-
-        const spacing = 16.0;
-
-        final itemWidth =
-            (constraints.maxWidth - (spacing * (columns - 1))) / columns;
-
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: shops.map((shop) {
-            return SizedBox(
-              width: itemWidth,
-              child: BarbershopCard(shop: shop, onTap: () => _openShop(shop)),
-            );
-          }).toList(),
-        );
-      },
-    );
-  }
-
-  // LIVE FIRESTORE SHOPS
+  // SHOP RESULTS
 
   Widget _buildShops() {
     return StreamBuilder<List<BarbershopModel>>(
       stream: _shopsStream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return _messageCard(
+          return const _MessageCard(
             icon: Icons.cloud_off_outlined,
             title: 'Unable to load barbershops',
-            message: 'Please check your connection and try again.',
+            message: 'Please check your connection.',
           );
         }
 
@@ -360,85 +325,61 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
           );
         }
 
-        final shops = snapshot.data!;
-        final query = _searchText.toLowerCase();
+        final shops = _controller.searchShops(snapshot.data!, _searchText);
 
-        final filtered = shops.where((shop) {
-          return shop.name.toLowerCase().contains(query) ||
-              shop.location.toLowerCase().contains(query);
-        }).toList();
+        final hasFilter = _searchText.isNotEmpty || _selectedSkill != 'All';
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _searchText.isEmpty
-                        ? 'Explore Barbershops'
-                        : 'Search Results',
-                    style: const TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textDark,
-                    ),
-                  ),
-                ),
-
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.lightGreen,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    '${filtered.length} '
-                    '${filtered.length == 1 ? 'shop' : 'shops'}',
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 7),
-
             Text(
-              _searchText.isEmpty
+              hasFilter ? 'Search Results' : 'Explore Barbershops',
+              style: const TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _selectedSkill == 'All'
                   ? 'Discover approved barbershops.'
-                  : 'Showing results for "$_searchText".',
+                  : 'Find shops offering $_selectedSkill '
+                        'or barbers specializing in it.',
               style: const TextStyle(
                 fontSize: 13,
                 color: AppColors.textSecondary,
               ),
             ),
-
             const SizedBox(height: 18),
 
-            if (filtered.isEmpty)
-              _messageCard(
-                icon: _searchText.isEmpty
-                    ? Icons.storefront_outlined
-                    : Icons.search_off,
-                title: _searchText.isEmpty
-                    ? 'No barbershops yet'
-                    : 'No matching barbershops',
-                message: _searchText.isEmpty
-                    ? 'Approved barbershops will '
-                          'appear here when available.'
-                    : 'Try searching for another '
-                          'barbershop name or location.',
-                showClearButton: _searchText.isNotEmpty,
+            if (shops.isEmpty)
+              _MessageCard(
+                icon: Icons.search_off,
+                title: 'No barbershops found',
+                message: 'Try another name or location.',
+                onClear: hasFilter ? _clearFilters : null,
+              )
+            else if (_selectedSkill == 'All')
+              _ShopGrid(
+                results: shops.map((shop) {
+                  return ShopFilterResult(
+                    shop: shop,
+                    services: const [],
+                    barbers: const [],
+                  );
+                }).toList(),
+                onOpenShop: _openShop,
+                showMatches: false,
               )
             else
-              _buildShopList(filtered),
+              _FilteredShopList(
+                shops: shops,
+                controller: _controller,
+                specialization: _selectedSkill,
+                onOpenShop: _openShop,
+                onClear: _clearFilters,
+              ),
           ],
         );
       },
@@ -451,7 +392,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -472,17 +412,13 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _buildHeader(),
-
                       const SizedBox(height: 25),
-
                       _buildHero(wide),
-
                       const SizedBox(height: 24),
-
                       _buildSearch(),
-
+                      const SizedBox(height: 20),
+                      _buildSpecializationFilter(),
                       const SizedBox(height: 28),
-
                       _buildShops(),
                     ],
                   ),
@@ -492,8 +428,6 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
           },
         ),
       ),
-
-      // BOTTOM NAVIGATION
       bottomNavigationBar: NavigationBar(
         selectedIndex: 0,
         onDestinationSelected: (index) {
@@ -509,19 +443,327 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
             selectedIcon: Icon(Icons.home),
             label: 'Home',
           ),
-
           NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined),
             selectedIcon: Icon(Icons.calendar_month),
             label: 'Bookings',
           ),
-
           NavigationDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
             label: 'Profile',
           ),
         ],
+      ),
+    );
+  }
+}
+
+// FILTERED SHOP LIST
+
+class _FilteredShopList extends StatefulWidget {
+  final List<BarbershopModel> shops;
+  final LiveShopController controller;
+  final String specialization;
+  final ValueChanged<BarbershopModel> onOpenShop;
+  final VoidCallback onClear;
+
+  const _FilteredShopList({
+    required this.shops,
+    required this.controller,
+    required this.specialization,
+    required this.onOpenShop,
+    required this.onClear,
+  });
+
+  @override
+  State<_FilteredShopList> createState() => _FilteredShopListState();
+}
+
+class _FilteredShopListState extends State<_FilteredShopList> {
+  late Stream<List<ShopFilterResult>> _resultsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshStream();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FilteredShopList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.specialization != widget.specialization ||
+        !_sameShops(oldWidget.shops, widget.shops)) {
+      _refreshStream();
+    }
+  }
+
+  bool _sameShops(
+    List<BarbershopModel> previous,
+    List<BarbershopModel> current,
+  ) {
+    if (previous.length != current.length) {
+      return false;
+    }
+
+    for (int i = 0; i < previous.length; i++) {
+      final a = previous[i];
+      final b = current[i];
+
+      if (a.id != b.id ||
+          a.name != b.name ||
+          a.location != b.location ||
+          a.imageUrl != b.imageUrl ||
+          a.description != b.description ||
+          a.startingPrice != b.startingPrice) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  void _refreshStream() {
+    _resultsStream = widget.controller.watchFilteredShops(
+      widget.shops,
+      widget.specialization,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<ShopFilterResult>>(
+      stream: _resultsStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _MessageCard(
+            icon: Icons.cloud_off_outlined,
+            title: 'Unable to load results',
+            message:
+                'Please check your connection '
+                'and try again.',
+            onClear: widget.onClear,
+          );
+        }
+
+        if (snapshot.connectionState == ConnectionState.waiting ||
+            !snapshot.hasData) {
+          return const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        final results = snapshot.data!;
+
+        if (results.isEmpty) {
+          return _MessageCard(
+            icon: Icons.search_off,
+            title: 'No matching barbershops',
+            message:
+                'No shops offering ${widget.specialization} '
+                'or active barbers specializing in it '
+                'were found.',
+            onClear: widget.onClear,
+          );
+        }
+
+        return _ShopGrid(
+          results: results,
+          onOpenShop: widget.onOpenShop,
+          showMatches: true,
+        );
+      },
+    );
+  }
+}
+
+// RESPONSIVE SHOP GRID
+
+class _ShopGrid extends StatelessWidget {
+  final List<ShopFilterResult> results;
+  final ValueChanged<BarbershopModel> onOpenShop;
+  final bool showMatches;
+
+  const _ShopGrid({
+    required this.results,
+    required this.onOpenShop,
+    required this.showMatches,
+  });
+
+  Widget _matchRow({
+    required IconData icon,
+    required String title,
+    required String value,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: AppColors.primary),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _matchingDetails(ShopFilterResult result) {
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.lightGreen,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (result.services.isNotEmpty)
+            _matchRow(
+              icon: Icons.content_cut,
+              title: 'Matching Services',
+              value: result.services
+                  .map(
+                    (service) =>
+                        '${service.name} '
+                        '(₱${service.price.toStringAsFixed(0)})',
+                  )
+                  .join(', '),
+            ),
+
+          if (result.services.isNotEmpty && result.barbers.isNotEmpty)
+            const SizedBox(height: 12),
+
+          if (result.barbers.isNotEmpty)
+            _matchRow(
+              icon: Icons.person_outline,
+              title: 'Matching Barbers',
+              value: result.barbers.map((barber) => barber.name).join(', '),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '${results.length} '
+          '${showMatches ? 'matching ' : ''}'
+          '${results.length == 1 ? 'shop' : 'shops'}',
+          style: const TextStyle(
+            color: AppColors.primary,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 720 ? 2 : 1;
+
+            const spacing = 16.0;
+
+            final width =
+                (constraints.maxWidth - spacing * (columns - 1)) / columns;
+
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: results.map((result) {
+                return SizedBox(
+                  width: width,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      BarbershopCard(
+                        shop: result.shop,
+                        onTap: () => onOpenShop(result.shop),
+                      ),
+                      if (showMatches) _matchingDetails(result),
+                    ],
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+// EMPTY AND ERROR STATES
+
+class _MessageCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String message;
+  final VoidCallback? onClear;
+
+  const _MessageCard({
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            Icon(icon, size: 48, color: AppColors.primary),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+              ),
+            ),
+            if (onClear != null) ...[
+              const SizedBox(height: 16),
+              OutlinedButton(
+                onPressed: onClear,
+                child: const Text('Clear Filters'),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

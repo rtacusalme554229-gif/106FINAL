@@ -1,0 +1,74 @@
+ android/app/src/main/AndroidManifest.xml           |  31 [32m+[m[31m-[m
+ .../app/src/main/res/mipmap-hdpi/ic_launcher.png   | Bin [31m544[m -> [32m2471[m bytes
+ .../app/src/main/res/mipmap-mdpi/ic_launcher.png   | Bin [31m442[m -> [32m1638[m bytes
+ .../app/src/main/res/mipmap-xhdpi/ic_launcher.png  | Bin [31m721[m -> [32m3086[m bytes
+ .../app/src/main/res/mipmap-xxhdpi/ic_launcher.png | Bin [31m1031[m -> [32m6794[m bytes
+ .../src/main/res/mipmap-xxxhdpi/ic_launcher.png    | Bin [31m1443[m -> [32m10077[m bytes
+ assets/icons/app_icon.png                          | Bin [31m0[m -> [32m3184[m bytes
+ assets/images/barbershop.jpeg                      | Bin [31m0[m -> [32m3103676[m bytes
+ firestore.rules                                    | 252 [32m+++[m[31m---[m
+ lib/controllers/auth_controller.dart               |  20 [32m+[m[31m-[m
+ lib/controllers/barber_management_controller.dart  |  34 [32m+[m[31m-[m
+ lib/controllers/barber_photo_controller.dart       |  40 [32m+[m
+ lib/controllers/booking_controller.dart            | 501 [32m+++++[m[31m-------[m
+ lib/controllers/customer_controller.dart           |   7 [32m+[m[31m-[m
+ lib/controllers/developer_controller.dart          |  23 [32m+[m[31m-[m
+ lib/controllers/image_upload_controller.dart       |  76 [32m++[m
+ lib/controllers/live_shop_controller.dart          | 113 [32m++[m[31m-[m
+ lib/controllers/profile_controller.dart            |  21 [32m+[m[31m-[m
+ lib/controllers/service_management_controller.dart |  46 [32m+[m[31m-[m
+ lib/controllers/service_photo_controller.dart      |  40 [32m+[m
+ lib/controllers/shop_photo_controller.dart         |  30 [32m+[m
+ lib/controllers/shop_registration_controller.dart  |  44 [32m+[m[31m-[m
+ lib/main.dart                                      |  17 [32m+[m[31m-[m
+ lib/models/appointment_model.dart                  |  58 [32m+[m[31m-[m
+ lib/models/barber_model.dart                       |   1 [31m-[m
+ lib/models/barbershop_model.dart                   |   1 [31m-[m
+ lib/models/customer_model.dart                     |   1 [31m-[m
+ lib/models/service_model.dart                      |   1 [31m-[m
+ lib/utils/app_colors.dart                          |  74 [32m+[m[31m-[m
+ lib/utils/app_theme.dart                           | 412 [32m++++++++++[m
+ lib/utils/booking_availability.dart                |  71 [32m+[m[31m-[m
+ lib/utils/booking_reservation.dart                 |  54 [32m+[m[31m-[m
+ lib/views/auth/account_type_screen.dart            | 280 [32m++++[m[31m---[m
+ lib/views/auth/auth_gate.dart                      |  38 [32m+[m[31m-[m
+ lib/views/auth/login_screen.dart                   | 315 [32m+++++[m[31m---[m
+ lib/views/auth/register_screen.dart                | 539 [32m++++++++[m[31m-----[m
+ lib/views/auth/welcome_screen.dart                 | 352 [32m+++++++[m[31m--[m
+ lib/views/customer/barbershop_details_screen.dart  | 718 [32m+++++++++++[m[31m------[m
+ lib/views/customer/booking_screen.dart             | 846 [32m+++++++++[m[31m------------[m
+ lib/views/customer/customer_dashboard.dart         | 525 [32m++++++++++[m[31m---[m
+ lib/views/customer/customer_profile_screen.dart    | 133 [32m+[m[31m---[m
+ lib/views/customer/my_bookings_screen.dart         | 617 [32m++++++[m[31m---------[m
+ lib/views/developer/developer_dashboard.dart       | 505 [32m+++++++[m[31m-----[m
+ lib/views/manager/manager_dashboard.dart           | 304 [32m+++++[m[31m---[m
+ lib/views/owner/appointment_management_screen.dart | 396 [32m++++++[m[31m----[m
+ lib/views/owner/appointment_report_screen.dart     | 301 [32m++++++++[m
+ lib/views/owner/barber_management_screen.dart      | 329 [32m++++[m[31m----[m
+ lib/views/owner/barber_photo_screen.dart           | 141 [32m++++[m
+ .../owner/barber_photos_management_screen.dart     | 112 [32m+++[m
+ lib/views/owner/barber_schedule_screen.dart        | 108 [32m+[m[31m--[m
+ lib/views/owner/manager_assignment_screen.dart     |  33 [32m+[m[31m-[m
+ lib/views/owner/owner_dashboard.dart               | 556 [32m+++++++[m[31m-------[m
+ lib/views/owner/service_photo_screen.dart          | 155 [32m++++[m
+ .../owner/service_photos_management_screen.dart    | 106 [32m+++[m
+ lib/views/owner/services_management_screen.dart    | 297 [32m+++[m[31m-----[m
+ lib/views/owner/shop_photo_screen.dart             | 173 [32m+++++[m
+ lib/views/owner/shop_registration_screen.dart      |  50 [32m+[m[31m-[m
+ lib/widgets/appointment_statistics.dart            | 164 [32m++++[m
+ lib/widgets/auth_brand.dart                        |  46 [32m++[m
+ lib/widgets/barber_avatar.dart                     |  36 [32m+[m
+ lib/widgets/barbershop_card.dart                   | 170 [32m++[m[31m---[m
+ lib/widgets/photo_picker.dart                      | 151 [32m++++[m
+ lib/widgets/service_image.dart                     |  42 [32m+[m
+ lib/widgets/shop_image.dart                        |  59 [32m++[m
+ lib/widgets/trimly_button.dart                     |  13 [32m+[m[31m-[m
+ linux/flutter/generated_plugin_registrant.cc       |   4 [32m+[m
+ linux/flutter/generated_plugins.cmake              |   1 [32m+[m
+ macos/Flutter/GeneratedPluginRegistrant.swift      |   2 [32m+[m
+ pubspec.lock                                       | 204 [32m++++[m[31m-[m
+ pubspec.yaml                                       |  78 [32m+[m[31m-[m
+ release/Trimly-v1.0.0.apk                          | Bin [31m0[m -> [32m60998550[m bytes
+ windows/flutter/generated_plugin_registrant.cc     |   3 [32m+[m
+ windows/flutter/generated_plugins.cmake            |   1 [32m+[m
+ 73 files changed, 6902 insertions(+), 3969 deletions(-)

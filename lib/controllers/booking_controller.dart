@@ -9,6 +9,7 @@ import '../models/service_model.dart';
 import '../models/barber_model.dart';
 import '../utils/booking_availability.dart';
 import '../utils/booking_reservation.dart';
+import 'payment_controller.dart';
 
 class BookingController {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -257,8 +258,15 @@ class BookingController {
     required ServiceModel service,
     required BarberModel barber,
     required DateTime dateTime,
+    required bool simulatedPaymentPaid,
   }) async {
     final user = _currentUser;
+
+    // PHASE 14D: REQUIRE SIMULATED PAYMENT
+
+    if (!simulatedPaymentPaid) {
+      throw Exception('Complete the simulated payment first.');
+    }
 
     if (isSlotInPast(dateTime)) {
       throw Exception('Please choose a future appointment time.');
@@ -344,7 +352,7 @@ class BookingController {
 
       final existingSlots = _readSlots(reservationData);
 
-      // Prevent overlapping appointments.
+      // PREVENT OVERLAPPING APPOINTMENTS
 
       if (BookingReservation.hasConflict(
         occupiedSlots: existingSlots,
@@ -369,8 +377,22 @@ class BookingController {
 
       final price = (serviceData!['price'] as num).toDouble();
 
-      // Automatically create or update
-      // the barber's reservation day.
+      // Prevent booking with outdated service details.
+
+      if (price != service.price || duration != service.durationMinutes) {
+        throw Exception(
+          'Service details changed. '
+          'Reopen the booking and try again.',
+        );
+      }
+
+      final fee = PaymentController.calculateReservationFee(price);
+
+      if (fee <= 0) {
+        throw Exception('Invalid reservation fee.');
+      }
+
+      // SAVE RESERVED TIME SLOTS
 
       transaction.set(reservationRef, {
         'ready': true,
@@ -379,8 +401,7 @@ class BookingController {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-      // Save the appointment in the
-      // same atomic transaction.
+      // SAVE APPOINTMENT AND PAYMENT TOGETHER
 
       transaction.set(appointmentRef, {
         'customerId': user.uid,
@@ -395,6 +416,12 @@ class BookingController {
         'endDateTime': Timestamp.fromDate(endDateTime),
         'reservedSlotIds': requiredSlots,
         'price': price,
+
+        // SIMULATED PAYMENT INFORMATION
+        'paymentStatus': 'paid',
+        'paymentMethod': 'simulation',
+        'reservationFee': fee,
+
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
       });
@@ -454,7 +481,7 @@ class BookingController {
         appointmentId: appointment.id,
       );
 
-      // Release the reserved time.
+      // RELEASE RESERVED TIME SLOTS
 
       transaction.update(reservationRef, {
         'lastAppointmentId': appointment.id,
@@ -462,7 +489,7 @@ class BookingController {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-      // Cancel the appointment.
+      // CANCEL APPOINTMENT
 
       transaction.update(appointmentRef, {'status': 'cancelled'});
     });

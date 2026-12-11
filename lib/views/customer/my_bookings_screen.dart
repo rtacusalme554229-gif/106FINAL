@@ -15,63 +15,52 @@ class MyBookingsScreen extends StatefulWidget {
 class _MyBookingsScreenState extends State<MyBookingsScreen> {
   final _controller = BookingController();
 
-  late final Stream<List<AppointmentModel>> _bookingsStream;
+  late final Stream<List<AppointmentModel>> _appointments;
 
-  String _selectedFilter = 'All';
-  String? _cancellingBookingId;
+  String _filter = 'all';
 
-  final _filters = [
-    'All',
-    'Pending',
-    'Approved',
-    'Completed',
-    'Rejected',
-    'Cancelled',
+  final Set<String> _processing = {};
+
+  static const _filters = [
+    'all',
+    'pending',
+    'approved',
+    'completed',
+    'rejected',
+    'cancelled',
   ];
 
   @override
   void initState() {
     super.initState();
-    _bookingsStream = _controller.getAppointments();
+    _appointments = _controller.getAppointments();
   }
 
-  String _formatDate(DateTime date) =>
-      MaterialLocalizations.of(context).formatMediumDate(date);
+  String _capitalize(String value) {
+    if (value.isEmpty) return value;
 
-  String _formatTime(DateTime date) => BookingAvailability.formatTime(date);
-
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'pending':
-        return Colors.orange.shade800;
-      case 'approved':
-        return AppColors.primary;
-      case 'completed':
-        return Colors.blue.shade700;
-      case 'rejected':
-        return Colors.red.shade700;
-      default:
-        return Colors.grey.shade700;
-    }
+    return value[0].toUpperCase() + value.substring(1);
   }
 
-  void _showMessage(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+  String _date(DateTime date) {
+    return MaterialLocalizations.of(context).formatFullDate(date);
   }
 
-  // Cancel pending appointments only.
-  Future<void> _cancelBooking(AppointmentModel booking) async {
-    if (_cancellingBookingId != null) return;
+  String _time(DateTime date) {
+    return BookingAvailability.formatTime(date);
+  }
+
+  Future<void> _cancel(AppointmentModel appointment) async {
+    if (_processing.contains(appointment.id)) return;
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Cancel Booking?'),
+        title: const Text('Cancel appointment?'),
         content: const Text(
-          'Are you sure you want to cancel this appointment? '
-          'Your reserved time will become available again.',
+          'Your reserved time will become available '
+          'to other customers. No actual money was '
+          'transferred through the simulated payment.',
         ),
         actions: [
           TextButton(
@@ -80,10 +69,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text(
-              'Yes, Cancel',
-              style: TextStyle(color: Colors.red),
-            ),
+            child: const Text('Cancel Booking'),
           ),
         ],
       ),
@@ -91,133 +77,236 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
 
     if (!mounted || confirmed != true) return;
 
-    setState(() => _cancellingBookingId = booking.id);
+    setState(() => _processing.add(appointment.id));
 
     try {
-      await _controller.cancelBooking(booking.id);
-      _showMessage('Booking cancelled successfully.');
+      await _controller.cancelBooking(appointment.id);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Appointment cancelled.')));
     } catch (error) {
-      _showMessage('Unable to cancel booking: $error');
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
     } finally {
-      if (mounted) setState(() => _cancellingBookingId = null);
+      if (mounted) {
+        setState(() => _processing.remove(appointment.id));
+      }
     }
   }
 
-  Widget _statusBadge(String status) {
-    final color = _statusColor(status);
+  Widget _filterBar() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: _filters.map((filter) {
+          final selected = _filter == filter;
 
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text(_capitalize(filter)),
+              selected: selected,
+              showCheckmark: false,
+              selectedColor: AppColors.primary,
+              labelStyle: TextStyle(
+                color: selected ? Colors.white : AppColors.textDark,
+              ),
+              onSelected: (_) {
+                setState(() => _filter = filter);
+              },
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _status(String status) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
+        color: AppColors.statusBackground(status),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        status.toUpperCase(),
+        _capitalize(status),
         style: TextStyle(
-          color: color,
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.bold,
+          color: AppColors.statusColor(status),
         ),
       ),
     );
   }
 
-  Widget _detail(IconData icon, String text) {
+  Widget _detail(IconData icon, String value) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 19, color: AppColors.primary),
+          Icon(icon, size: 18, color: AppColors.textSecondary),
           const SizedBox(width: 10),
-          Expanded(child: Text(text)),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _bookingCard(AppointmentModel booking) {
-    final end = booking.calculatedEndDateTime;
+  Widget _paymentRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
+          Text(
+            value,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _paymentDetails(AppointmentModel appointment) {
+    final paid = appointment.isPaid;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: paid ? AppColors.lightGreen : AppColors.surfaceSecondary,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                paid ? Icons.check_circle_outline : Icons.info_outline,
+                color: paid ? AppColors.primary : AppColors.textSecondary,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  paid
+                      ? 'Simulated Payment Successful'
+                      : 'No Simulated Payment Recorded',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: paid ? AppColors.primary : AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _paymentRow(
+            'Service price',
+            '₱${appointment.price.toStringAsFixed(2)}',
+          ),
+          _paymentRow(
+            'Simulated deposit',
+            '₱${appointment.reservationFee.toStringAsFixed(2)}',
+          ),
+          _paymentRow(
+            'Demo remaining balance',
+            '₱${appointment.remainingBalance.toStringAsFixed(2)}',
+          ),
+          const SizedBox(height: 8),
+          Text(
+            appointment.isCancelled || appointment.isRejected
+                ? 'Booking ended. No real refund is required.'
+                : 'Demo payment only. No real money transferred.',
+            style: const TextStyle(
+              fontSize: 11,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _appointmentCard(AppointmentModel appointment) {
+    final end = appointment.calculatedEndDateTime;
+    final processing = _processing.contains(appointment.id);
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 14),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const CircleAvatar(
-                  backgroundColor: AppColors.lightGreen,
-                  child: Icon(
-                    Icons.storefront_outlined,
-                    color: AppColors.primary,
-                  ),
-                ),
-                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    booking.shopName,
+                    appointment.shopName,
                     style: const TextStyle(
-                      fontSize: 17,
+                      fontSize: 18,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
+                const SizedBox(width: 8),
+                _status(appointment.status),
               ],
             ),
             const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _statusBadge(booking.status),
-            ),
-            const Divider(height: 26),
-            _detail(Icons.content_cut, booking.serviceName),
-            _detail(Icons.person_outline, booking.barberName),
+            _detail(Icons.content_cut, appointment.serviceName),
+            _detail(Icons.person_outline, appointment.barberName),
             _detail(
               Icons.calendar_month_outlined,
-              _formatDate(booking.appointmentDateTime),
+              _date(appointment.appointmentDateTime),
             ),
             _detail(
               Icons.schedule,
-              '${_formatTime(booking.appointmentDateTime)}'
-              '${end == null ? '' : ' – ${_formatTime(end)}'}',
+              end == null
+                  ? _time(appointment.appointmentDateTime)
+                  : '${_time(appointment.appointmentDateTime)}'
+                        ' – ${_time(end)}',
             ),
-            if (booking.durationMinutes != null)
+            if (appointment.durationMinutes != null)
               _detail(
                 Icons.timer_outlined,
-                '${booking.durationMinutes} minutes',
+                '${appointment.durationMinutes} minutes',
               ),
-            const Divider(height: 24),
-            Text(
-              '₱${booking.price.toStringAsFixed(2)}',
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            if (booking.status == 'pending') ...[
+            const SizedBox(height: 14),
+            _paymentDetails(appointment),
+            if (appointment.isPending) ...[
               const SizedBox(height: 14),
-              const Text(
-                'Waiting for approval.',
-                style: TextStyle(color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 12),
               OutlinedButton.icon(
-                onPressed: _cancellingBookingId != null
-                    ? null
-                    : () => _cancelBooking(booking),
-                icon: const Icon(Icons.cancel_outlined),
+                onPressed: processing ? null : () => _cancel(appointment),
+                icon: processing
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.cancel_outlined),
                 label: Text(
-                  _cancellingBookingId == booking.id
-                      ? 'Cancelling...'
-                      : 'Cancel Booking',
+                  processing ? 'Cancelling...' : 'Cancel Appointment',
                 ),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.red.shade700,
+                  foregroundColor: AppColors.error,
                 ),
               ),
             ],
@@ -227,124 +316,87 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     );
   }
 
-  Widget _filterSection() {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: _filters.map((filter) {
-        final selected = filter == _selectedFilter;
-
-        return ChoiceChip(
-          label: Text(filter),
-          selected: selected,
-          showCheckmark: false,
-          selectedColor: AppColors.primary,
-          labelStyle: TextStyle(
-            color: selected ? Colors.white : AppColors.textSecondary,
-          ),
-          onSelected: (_) => setState(() => _selectedFilter = filter),
-        );
-      }).toList(),
+  Widget _empty() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.event_note_outlined,
+              size: 65,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              _filter == 'all'
+                  ? 'No appointments yet'
+                  : 'No ${_capitalize(_filter)} appointments',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Your appointments will appear here.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('My Bookings')),
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
+        child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 800),
-            child: StreamBuilder<List<AppointmentModel>>(
-              stream: _bookingsStream,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Center(
-                    child: Text('Unable to load appointments.'),
-                  );
-                }
+            child: Column(
+              children: [
+                _filterBar(),
+                Expanded(
+                  child: StreamBuilder<List<AppointmentModel>>(
+                    stream: _appointments,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return const Center(
+                          child: Text('Unable to load appointments.'),
+                        );
+                      }
 
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
+                      if (!snapshot.hasData) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
 
-                final allBookings = snapshot.data!;
+                      final appointments = snapshot.data!
+                          .where(
+                            (appointment) =>
+                                _filter == 'all' ||
+                                appointment.status == _filter,
+                          )
+                          .toList();
 
-                final bookings =
-                    allBookings.where((booking) {
-                      return _selectedFilter == 'All' ||
-                          booking.status == _selectedFilter.toLowerCase();
-                    }).toList()..sort(
-                      (a, b) => b.appointmentDateTime.compareTo(
-                        a.appointmentDateTime,
-                      ),
-                    );
+                      if (appointments.isEmpty) {
+                        return _empty();
+                      }
 
-                return ListView.builder(
-                  padding: const EdgeInsets.all(20),
-                  itemCount: bookings.isEmpty ? 2 : bookings.length + 1,
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(24),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Your Appointments',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 25,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  '${allBookings.length} total appointments',
-                                  style: const TextStyle(
-                                    color: AppColors.lightGreen,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          _filterSection(),
-                          const SizedBox(height: 20),
-                        ],
+                      return ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                        itemCount: appointments.length,
+                        itemBuilder: (context, index) {
+                          return _appointmentCard(appointments[index]);
+                        },
                       );
-                    }
-
-                    if (bookings.isEmpty) {
-                      return const Padding(
-                        padding: EdgeInsets.all(32),
-                        child: Column(
-                          children: [
-                            Icon(
-                              Icons.event_busy_outlined,
-                              size: 60,
-                              color: AppColors.primary,
-                            ),
-                            SizedBox(height: 16),
-                            Text('No appointments found.'),
-                          ],
-                        ),
-                      );
-                    }
-
-                    return _bookingCard(bookings[index - 1]);
-                  },
-                );
-              },
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         ),

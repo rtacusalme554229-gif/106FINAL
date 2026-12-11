@@ -18,6 +18,11 @@ class AppointmentModel {
   final DateTime? endDateTime;
   final List<String> reservedSlotIds;
 
+  // PHASE 14D: SIMULATED PAYMENT
+  final String paymentStatus;
+  final String paymentMethod;
+  final double reservationFee;
+
   AppointmentModel({
     required this.id,
     required this.customerId,
@@ -33,6 +38,9 @@ class AppointmentModel {
     this.durationMinutes,
     this.endDateTime,
     this.reservedSlotIds = const [],
+    this.paymentStatus = 'unpaid',
+    this.paymentMethod = 'none',
+    this.reservationFee = 0,
   });
 
   factory AppointmentModel.fromFirestore(
@@ -64,7 +72,23 @@ class AppointmentModel {
       reservedSlotIds: rawReservedSlots is List
           ? rawReservedSlots.whereType<String>().toList()
           : const [],
+
+      paymentStatus: data['paymentStatus'] as String? ?? 'unpaid',
+
+      paymentMethod: data['paymentMethod'] as String? ?? 'none',
+
+      reservationFee: data['reservationFee'] is num
+          ? (data['reservationFee'] as num).toDouble()
+          : 0,
     );
+  }
+
+  bool get isPaid => paymentStatus == 'paid' && paymentMethod == 'simulation';
+
+  double get remainingBalance {
+    if (!isPaid) return price;
+
+    return (price - reservationFee).clamp(0.0, price).toDouble();
   }
 
   DateTime? get calculatedEndDateTime {
@@ -86,8 +110,6 @@ class AppointmentModel {
   bool get hasReservation {
     return reservedSlotIds.isNotEmpty;
   }
-
-  // PHASE 9: APPOINTMENT LIFECYCLE
 
   bool get isPending => status == 'pending';
 

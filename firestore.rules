@@ -96,6 +96,31 @@ service cloud.firestore {
     }
 
     // ==========================================
+    // PHASE 14D: SIMULATED PAYMENT VALIDATION
+    // ==========================================
+
+    function validPayment(data) {
+      return data.keys().hasAll([
+          'paymentStatus',
+          'paymentMethod',
+          'reservationFee',
+          'price'
+        ]) &&
+        data.paymentStatus == 'paid' &&
+        data.paymentMethod == 'simulation' &&
+        data.price is number &&
+        data.price > 0 &&
+        data.reservationFee is number &&
+        data.reservationFee > 0 &&
+        data.reservationFee ==
+          (
+            data.price < 50
+              ? data.price
+              : 50
+          );
+    }
+
+    // ==========================================
     // BOOKING RESERVATION HELPERS
     // ==========================================
 
@@ -407,7 +432,7 @@ service cloud.firestore {
     }
 
     // ==========================================
-    // APPOINTMENTS
+    // APPOINTMENTS WITH SIMULATED PAYMENT
     // ==========================================
 
     match /appointments/{appointmentId} {
@@ -433,6 +458,9 @@ service cloud.firestore {
           'endDateTime',
           'reservedSlotIds',
           'price',
+          'paymentStatus',
+          'paymentMethod',
+          'reservationFee',
           'status',
           'createdAt'
         ]) &&
@@ -449,6 +477,9 @@ service cloud.firestore {
           'endDateTime',
           'reservedSlotIds',
           'price',
+          'paymentStatus',
+          'paymentMethod',
+          'reservationFee',
           'status',
           'createdAt'
         ]) &&
@@ -464,6 +495,7 @@ service cloud.firestore {
         data.endDateTime is timestamp &&
         data.price is number &&
         data.price > 0 &&
+        validPayment(data) &&
         data.status == 'pending' &&
         data.createdAt == request.time &&
         approvedShop(data.shopId) &&
@@ -490,12 +522,18 @@ service cloud.firestore {
         ).data.name;
       }
 
+      // CUSTOMER CAN READ OWN APPOINTMENTS.
+      // OWNER AND MANAGER CAN READ SHOP APPOINTMENTS.
+
       allow get, list: if
         ownsAppointment() ||
         (
           signedIn() &&
           canManageAppointments(resource.data.shopId)
         );
+
+      // CREATE ONLY WITH VALID SIMULATED PAYMENT
+      // AND ATOMIC TIME SLOT RESERVATION.
 
       allow create: if hasRole('customer') &&
         validAppointment() &&
@@ -525,14 +563,22 @@ service cloud.firestore {
           signedIn() &&
           canManageAppointments(resource.data.shopId) &&
           resource.data.status == 'pending' &&
-          request.resource.data.status in [
-            'approved', 'rejected'
-          ] &&
           (
-            request.resource.data.status == 'approved' ||
-            reservationReleased(
-              resource.data,
-              appointmentId
+            (
+              // APPROVAL REQUIRES VALID PAYMENT
+
+              request.resource.data.status == 'approved' &&
+              validPayment(resource.data)
+            ) ||
+            (
+              // REJECTION RELEASES RESERVED SLOTS.
+              // PAYMENT IS NOT REQUIRED TO REJECT.
+
+              request.resource.data.status == 'rejected' &&
+              reservationReleased(
+                resource.data,
+                appointmentId
+              )
             )
           ) &&
           request.resource.data.diff(resource.data)
@@ -550,6 +596,9 @@ service cloud.firestore {
           request.resource.data.diff(resource.data)
             .affectedKeys().hasOnly(['status'])
         );
+
+      // PAYMENT FIELDS CANNOT BE EDITED AFTER BOOKING.
+      // APPOINTMENT RECORDS CANNOT BE DELETED BY CLIENTS.
 
       allow delete: if false;
     }
@@ -619,7 +668,7 @@ service cloud.firestore {
         request.resource.data.diff(resource.data)
           .affectedKeys().hasOnly(['approvalStatus']);
 
-      // PHASE 11F.3: SHOP COVER PHOTO
+      // SHOP COVER PHOTO
 
       allow update: if canManagePhotos(shopId) &&
         request.resource.data.diff(resource.data)
@@ -654,7 +703,6 @@ service cloud.firestore {
 
       // ==========================================
       // SERVICES AND HAIRCUT PHOTOS
-      // PHASE 11F.5
       // ==========================================
 
       match /services/{serviceId} {
@@ -797,7 +845,7 @@ service cloud.firestore {
             );
         }
 
-        // PHASE 11F.4: OPTIONAL BARBER IMAGE URL
+        // OPTIONAL BARBER IMAGE URL
 
         function validBarber() {
           return request.resource.data.keys().hasOnly([
@@ -873,7 +921,7 @@ service cloud.firestore {
               'schedule'
             ]);
 
-        // PHASE 11F.4: BARBER PROFILE PHOTO
+        // BARBER PROFILE PHOTO
 
         allow update: if
           canManagePhotos(shopId) &&

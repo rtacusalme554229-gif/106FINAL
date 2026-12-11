@@ -12,97 +12,6 @@ class WelcomeScreen extends StatelessWidget {
     Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
   }
 
-  // BARBERSHOP IMAGE
-
-  Widget _imagePanel({required double height}) {
-    return Container(
-      width: double.infinity,
-      height: height,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.primaryDark,
-        borderRadius: BorderRadius.circular(28),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(
-            'assets/images/barbershop.jpeg',
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [AppColors.primaryLight, AppColors.primaryDark],
-                  ),
-                ),
-                child: Center(
-                  child: Icon(
-                    Icons.storefront_outlined,
-                    size: 100,
-                    color: AppColors.lightGreen,
-                  ),
-                ),
-              );
-            },
-          ),
-
-          // DARK GRADIENT OVERLAY
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.black.withValues(alpha: 0.10),
-                  Colors.black.withValues(alpha: 0.05),
-                  Colors.black.withValues(alpha: 0.75),
-                ],
-                stops: const [0, 0.4, 1],
-              ),
-            ),
-          ),
-
-          // IMAGE CAPTION
-          const Positioned(
-            left: 24,
-            right: 24,
-            bottom: 24,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'THE TRIMLY EXPERIENCE',
-                  style: TextStyle(
-                    color: AppColors.lightGreen,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 2,
-                  ),
-                ),
-
-                SizedBox(height: 8),
-
-                Text(
-                  'Look good.\nFeel good.',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    height: 1.15,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   // FEATURE ICON
 
   Widget _feature({required IconData icon, required String label}) {
@@ -118,9 +27,7 @@ class WelcomeScreen extends StatelessWidget {
             ),
             child: Icon(icon, size: 23, color: AppColors.primary),
           ),
-
           const SizedBox(height: 9),
-
           Text(
             label,
             textAlign: TextAlign.center,
@@ -134,8 +41,6 @@ class WelcomeScreen extends StatelessWidget {
       ),
     );
   }
-
-  // FEATURE ROW
 
   Widget _features() {
     return Row(
@@ -156,7 +61,6 @@ class WelcomeScreen extends StatelessWidget {
       children: [
         if (wide) ...[
           const Align(alignment: Alignment.centerLeft, child: AuthBrand()),
-
           const SizedBox(height: 30),
         ],
 
@@ -173,7 +77,7 @@ class WelcomeScreen extends StatelessWidget {
         const SizedBox(height: 12),
 
         Text(
-          'Your next fresh cut starts here.',
+          'Your next cut,\none tap away.',
           style: TextStyle(
             color: AppColors.textDark,
             fontSize: wide ? 42 : 32,
@@ -201,7 +105,6 @@ class WelcomeScreen extends StatelessWidget {
 
         const SizedBox(height: 30),
 
-        // LOGIN BUTTON
         ElevatedButton(
           onPressed: () => _open(context, const LoginScreen()),
           child: const Row(
@@ -216,7 +119,6 @@ class WelcomeScreen extends StatelessWidget {
 
         const SizedBox(height: 12),
 
-        // REGISTRATION BUTTON
         OutlinedButton(
           onPressed: () => _open(context, const AccountTypeScreen()),
           child: const Text('Create an Account'),
@@ -251,7 +153,7 @@ class WelcomeScreen extends StatelessWidget {
 
               const SizedBox(height: 22),
 
-              _imagePanel(height: 240),
+              const _BookingIllustration(height: 260),
 
               const SizedBox(height: 26),
 
@@ -278,13 +180,13 @@ class WelcomeScreen extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // LEFT IMAGE PANEL
-
-              Expanded(flex: 6, child: _imagePanel(height: panelHeight)),
+              Expanded(
+                flex: 6,
+                child: _BookingIllustration(height: panelHeight),
+              ),
 
               const SizedBox(width: 40),
 
-              // RIGHT WELCOME PANEL
               Expanded(
                 flex: 5,
                 child: Padding(
@@ -299,8 +201,6 @@ class WelcomeScreen extends StatelessWidget {
     );
   }
 
-  // RESPONSIVE SCREEN
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -308,14 +208,375 @@ class WelcomeScreen extends StatelessWidget {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= 800;
-
-            if (isWide) {
-              return _wideLayout(context, constraints);
-            }
-
-            return _mobileLayout(context);
+            return constraints.maxWidth >= 800
+                ? _wideLayout(context, constraints)
+                : _mobileLayout(context);
           },
+        ),
+      ),
+    );
+  }
+}
+
+// ANIMATED BOOKING ILLUSTRATION
+
+class _BookingIllustration extends StatefulWidget {
+  final double height;
+
+  const _BookingIllustration({required this.height});
+
+  @override
+  State<_BookingIllustration> createState() => _BookingIllustrationState();
+}
+
+class _BookingIllustrationState extends State<_BookingIllustration>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2800),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = 0.5;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  // DECORATIVE BACKGROUND CIRCLES
+
+  Widget _circle(double size) {
+    return Center(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        ),
+      ),
+    );
+  }
+
+  // SMALL DECORATIVE ICON
+
+  Widget _floatingIcon(IconData icon) {
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+      ),
+      child: Icon(icon, color: AppColors.lightGreen, size: 20),
+    );
+  }
+
+  // CALENDAR CARD
+
+  Widget _calendarCard() {
+    return Container(
+      width: 168,
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.calendar_month_outlined,
+                color: AppColors.primary,
+                size: 17,
+              ),
+              SizedBox(width: 7),
+              Text(
+                'Book your day',
+                style: TextStyle(
+                  color: AppColors.textDark,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          Row(
+            children: ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+                .map(
+                  (day) => Expanded(
+                    child: Text(
+                      day,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 9,
+                        color: AppColors.textMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+
+          const SizedBox(height: 5),
+
+          for (int row = 0; row < 3; row++)
+            Row(
+              children: List.generate(7, (column) {
+                final day = row * 7 + column + 1;
+                final selected = day == 12;
+
+                return Expanded(
+                  child: Container(
+                    height: 22,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selected ? AppColors.primary : Colors.transparent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '$day',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: selected
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                        color: selected
+                            ? Colors.white
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // APPOINTMENT CARD
+
+  Widget _appointmentCard() {
+    return Container(
+      width: 256,
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.20),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 43,
+            height: 43,
+            decoration: BoxDecoration(
+              color: AppColors.lightGreen,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.content_cut,
+              color: AppColors.primary,
+              size: 23,
+            ),
+          ),
+
+          const SizedBox(width: 11),
+
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Classic Haircut',
+                  style: TextStyle(
+                    color: AppColors.textDark,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  '10:00 AM · 30 mins',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 10,
+                  ),
+                ),
+                SizedBox(height: 5),
+                Text(
+                  'Booking confirmed',
+                  style: TextStyle(
+                    color: AppColors.success,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const Icon(Icons.check_circle, color: AppColors.success, size: 23),
+        ],
+      ),
+    );
+  }
+
+  // ILLUSTRATION PANEL
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      height: widget.height,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.primaryLight,
+            AppColors.primary,
+            AppColors.primaryDark,
+          ],
+        ),
+      ),
+      child: ExcludeSemantics(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _circle(160),
+            _circle(230),
+            _circle(300),
+            _circle(370),
+
+            // RESPONSIVE ANIMATED CONTENT
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 34),
+              child: FittedBox(
+                fit: BoxFit.contain,
+                child: SizedBox(
+                  width: 320,
+                  height: 245,
+                  child: AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, child) {
+                      final movement = Curves.easeInOut.transform(
+                        _controller.value,
+                      );
+
+                      final offset = (movement - 0.5) * 12;
+
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned(
+                            top: 48,
+                            left: 12,
+                            child: Transform.translate(
+                              offset: Offset(0, offset),
+                              child: _floatingIcon(Icons.content_cut),
+                            ),
+                          ),
+
+                          Positioned(
+                            top: 78,
+                            right: 10,
+                            child: Transform.translate(
+                              offset: Offset(0, -offset),
+                              child: _floatingIcon(Icons.access_time),
+                            ),
+                          ),
+
+                          Positioned(
+                            top: 15,
+                            left: 78,
+                            child: Transform.translate(
+                              offset: Offset(0, -offset),
+                              child: Transform.rotate(
+                                angle: -0.12,
+                                child: _calendarCard(),
+                              ),
+                            ),
+                          ),
+
+                          Positioned(
+                            top: 150,
+                            left: 32,
+                            child: Transform.translate(
+                              offset: Offset(0, offset),
+                              child: Transform.rotate(
+                                angle: 0.055,
+                                child: _appointmentCard(),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+
+            // PANEL CAPTION
+            const Positioned(
+              left: 12,
+              right: 12,
+              bottom: 16,
+              child: Text(
+                'BOOK. RELAX. GET FRESH.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.lightGreen,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 2,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

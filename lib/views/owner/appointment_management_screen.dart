@@ -28,6 +28,15 @@ class _AppointmentManagementScreenState
 
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _appointmentsStream;
 
+  static const _filters = [
+    'All',
+    'Pending',
+    'Approved',
+    'Completed',
+    'Rejected',
+    'Cancelled',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -37,7 +46,6 @@ class _AppointmentManagementScreenState
         .where('shopId', isEqualTo: widget.shopId)
         .snapshots();
 
-    // Refresh completion button when the appointment ends.
     _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) {
         setState(() {});
@@ -78,28 +86,8 @@ class _AppointmentManagementScreenState
   }
 
   Color _statusColor(String status) {
-    switch (status) {
-      case 'approved':
-        return AppColors.primary;
-
-      case 'rejected':
-        return Colors.red;
-
-      case 'pending':
-        return Colors.orange.shade800;
-
-      case 'completed':
-        return Colors.blue.shade700;
-
-      case 'cancelled':
-        return Colors.grey;
-
-      default:
-        return Colors.grey;
-    }
+    return AppColors.statusColor(status);
   }
-
-  // UPDATE APPOINTMENT STATUS
 
   Future<void> _changeAppointmentStatus({
     required String appointmentId,
@@ -124,7 +112,7 @@ class _AppointmentManagementScreenState
         throw Exception('This appointment belongs to another shop.');
       }
 
-      // PHASE 9: COMPLETE APPOINTMENT
+      // COMPLETE APPOINTMENT
 
       if (newStatus == 'completed') {
         if (!appointment.isApproved) {
@@ -152,7 +140,19 @@ class _AppointmentManagementScreenState
         );
       }
 
+      // PHASE 14D: PAYMENT VALIDATION
+
       if (newStatus == 'approved') {
+        if (!appointment.isPaid) {
+          throw Exception('Unpaid appointments must be rejected.');
+        }
+
+        final expectedFee = appointment.price < 50 ? appointment.price : 50.0;
+
+        if (appointment.reservationFee != expectedFee || expectedFee <= 0) {
+          throw Exception('Invalid simulated reservation deposit.');
+        }
+
         transaction.update(appointmentRef, {'status': 'approved'});
 
         return;
@@ -202,8 +202,6 @@ class _AppointmentManagementScreenState
     });
   }
 
-  // CONFIRMATION DIALOG
-
   Future<void> _updateStatus(
     AppointmentModel appointment,
     String newStatus,
@@ -217,28 +215,36 @@ class _AppointmentManagementScreenState
     switch (newStatus) {
       case 'approved':
         title = 'Approve Appointment?';
+
         message =
             'Approve the appointment for '
             '${appointment.serviceName}?\n\n'
+            'The simulated deposit is recorded. '
             'The reserved time will remain occupied.';
+
         successMessage = 'Appointment approved.';
         break;
 
       case 'rejected':
         title = 'Reject Appointment?';
+
         message =
             'Reject the appointment for '
             '${appointment.serviceName}?\n\n'
-            'The reserved time will be released.';
+            'The reserved time will be released. '
+            'No actual refund is required.';
+
         successMessage = 'Appointment rejected.';
         break;
 
       case 'completed':
         title = 'Complete Appointment?';
+
         message =
             'Confirm that the customer has received '
             'the scheduled service.\n\n'
             'This action cannot be undone.';
+
         successMessage = 'Appointment completed successfully.';
         break;
 
@@ -253,15 +259,11 @@ class _AppointmentManagementScreenState
         content: Text(message),
         actions: [
           TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext, false);
-            },
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext, true);
-            },
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Confirm'),
           ),
         ],
@@ -295,11 +297,8 @@ class _AppointmentManagementScreenState
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Unable to update appointment: '
-            '${error.toString().replaceFirst('Exception: ', '')}',
-          ),
-          backgroundColor: Colors.red,
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.error,
         ),
       );
     } finally {
@@ -311,11 +310,108 @@ class _AppointmentManagementScreenState
     }
   }
 
-  // APPOINTMENT CARD
+  Widget _detail(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: AppColors.textSecondary),
+          const SizedBox(width: 10),
+          Expanded(child: Text('$label: $value')),
+        ],
+      ),
+    );
+  }
+
+  Widget _paymentRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
+          Text(
+            value,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _paymentDetails(AppointmentModel appointment) {
+    final paid = appointment.isPaid;
+
+    final color = paid ? AppColors.primary : AppColors.error;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: paid ? AppColors.lightGreen : const Color(0xFFFCE8E8),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                paid ? Icons.check_circle_outline : Icons.error_outline,
+                color: color,
+                size: 21,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  paid
+                      ? 'Simulated Payment Successful'
+                      : 'No Simulated Payment Recorded',
+                  style: TextStyle(color: color, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _paymentRow(
+            'Service price',
+            '₱${appointment.price.toStringAsFixed(2)}',
+          ),
+          _paymentRow(
+            'Simulated deposit',
+            '₱${appointment.reservationFee.toStringAsFixed(2)}',
+          ),
+          _paymentRow(
+            'Demo remaining balance',
+            '₱${appointment.remainingBalance.toStringAsFixed(2)}',
+          ),
+          const SizedBox(height: 8),
+          Text(
+            !paid && appointment.isPending
+                ? 'Payment is required before approval. '
+                      'Reject this unpaid appointment.'
+                : 'Academic simulation only. '
+                      'No actual money transferred.',
+            style: TextStyle(color: color, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _appointmentCard(AppointmentModel appointment) {
     final busy = _processingId != null;
+
+    final processing = _processingId == appointment.id;
+
     final endTime = appointment.calculatedEndDateTime;
+
+    final expectedFee = appointment.price < 50 ? appointment.price : 50.0;
+
+    final validPayment =
+        appointment.isPaid &&
+        expectedFee > 0 &&
+        appointment.reservationFee == expectedFee;
 
     return Card(
       color: Colors.white,
@@ -326,6 +422,7 @@ class _AppointmentManagementScreenState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Text(
@@ -337,12 +434,23 @@ class _AppointmentManagementScreenState
                     ),
                   ),
                 ),
-                Text(
-                  appointment.status.toUpperCase(),
-                  style: TextStyle(
-                    color: _statusColor(appointment.status),
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.statusBackground(appointment.status),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    appointment.status.toUpperCase(),
+                    style: TextStyle(
+                      color: _statusColor(appointment.status),
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
@@ -350,70 +458,42 @@ class _AppointmentManagementScreenState
 
             const SizedBox(height: 12),
 
-            Text('Barber: ${appointment.barberName}'),
+            _detail(Icons.person_outline, 'Barber', appointment.barberName),
 
-            const SizedBox(height: 6),
-
-            Text(
-              'Schedule: '
-              '${_date(appointment.appointmentDateTime)}',
+            _detail(
+              Icons.calendar_month_outlined,
+              'Schedule',
+              _date(appointment.appointmentDateTime),
             ),
 
-            if (appointment.durationMinutes != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Duration: '
+            if (appointment.durationMinutes != null)
+              _detail(
+                Icons.timer_outlined,
+                'Duration',
                 '${appointment.durationMinutes} minutes',
               ),
-            ],
 
-            if (endTime != null) ...[
-              const SizedBox(height: 6),
-              Text('Ends: ${_date(endTime)}'),
-            ],
+            if (endTime != null)
+              _detail(Icons.schedule, 'End time', _date(endTime)),
 
-            const SizedBox(height: 6),
+            const SizedBox(height: 14),
 
-            Text(
-              'Price: '
-              '₱${appointment.price.toStringAsFixed(0)}',
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: AppColors.primary,
-              ),
-            ),
+            _paymentDetails(appointment),
 
-            const SizedBox(height: 6),
-
-            Text(
-              'Customer ID: ${appointment.customerId}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
-            ),
-
-            if (_processingId == appointment.id) ...[
-              const SizedBox(height: 12),
-              const LinearProgressIndicator(color: AppColors.primary),
-            ],
-
-            // PENDING ACTIONS
             if (appointment.isPending) ...[
-              const Divider(height: 28),
+              const SizedBox(height: 16),
 
               Row(
                 children: [
                   Expanded(
-                    child: ElevatedButton.icon(
+                    child: OutlinedButton.icon(
                       onPressed: busy
                           ? null
-                          : () => _updateStatus(appointment, 'approved'),
-                      icon: const Icon(Icons.check),
-                      label: const Text('Approve'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
+                          : () => _updateStatus(appointment, 'rejected'),
+                      icon: const Icon(Icons.close, size: 18),
+                      label: const Text('Reject'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.error,
                       ),
                     ),
                   ),
@@ -421,24 +501,29 @@ class _AppointmentManagementScreenState
                   const SizedBox(width: 10),
 
                   Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: busy
+                    child: ElevatedButton.icon(
+                      onPressed: busy || !validPayment
                           ? null
-                          : () => _updateStatus(appointment, 'rejected'),
-                      icon: const Icon(Icons.close),
-                      label: const Text('Reject'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.red,
-                      ),
+                          : () => _updateStatus(appointment, 'approved'),
+                      icon: const Icon(Icons.check, size: 18),
+                      label: const Text('Approve'),
                     ),
                   ),
                 ],
               ),
+
+              if (!validPayment) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Approval disabled: valid simulated '
+                  'payment is required.',
+                  style: TextStyle(color: AppColors.error, fontSize: 12),
+                ),
+              ],
             ],
 
-            // APPROVED ACTIONS
             if (appointment.isApproved) ...[
-              const Divider(height: 28),
+              const SizedBox(height: 16),
 
               SizedBox(
                 width: double.infinity,
@@ -446,51 +531,27 @@ class _AppointmentManagementScreenState
                   onPressed: busy || !appointment.canComplete
                       ? null
                       : () => _updateStatus(appointment, 'completed'),
-                  icon: const Icon(Icons.check_circle_outline),
-                  label: const Text('Mark as Completed'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
+                  icon: const Icon(Icons.task_alt, size: 20),
+                  label: const Text('Complete Appointment'),
                 ),
               ),
 
-              if (!appointment.canComplete) ...[
-                const SizedBox(height: 8),
-
-                Text(
-                  appointment.endDateTime == null
-                      ? 'This appointment has no saved end time.'
-                      : 'Available after the scheduled end time.',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ],
-
-            // COMPLETED APPOINTMENT
-            if (appointment.isCompleted) ...[
-              const Divider(height: 28),
-
-              Row(
-                children: [
-                  Icon(
-                    Icons.check_circle,
-                    color: Colors.blue.shade700,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Service completed',
+              if (!appointment.canComplete)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Available after the scheduled end time.',
                     style: TextStyle(
-                      color: Colors.blue.shade700,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
                     ),
                   ),
-                ],
-              ),
+                ),
+            ],
+
+            if (processing) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
             ],
           ],
         ),
@@ -498,114 +559,126 @@ class _AppointmentManagementScreenState
     );
   }
 
-  // MAIN SCREEN
+  Widget _filterBar() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: _filters.map((filter) {
+          final selected = _filter == filter;
+
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text(filter),
+              selected: selected,
+              showCheckmark: false,
+              selectedColor: AppColors.primary,
+              labelStyle: TextStyle(
+                color: selected ? Colors.white : AppColors.textDark,
+              ),
+              onSelected: (_) {
+                setState(() => _filter = filter);
+              },
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _empty() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.event_note_outlined,
+              size: 64,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(height: 14),
+            Text(
+              _filter == 'All'
+                  ? 'No appointments yet'
+                  : 'No ${_filter.toLowerCase()} appointments',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Customer reservations will appear here.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
+      appBar: AppBar(title: const Text('Manage Appointments')),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 800),
+            child: Column(
+              children: [
+                _filterBar(),
 
-      appBar: AppBar(
-        title: const Text('Manage Appointments'),
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.primary,
-      ),
+                Expanded(
+                  child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                    stream: _appointmentsStream,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return const Center(
+                          child: Text('Unable to load appointments.'),
+                        );
+                      }
 
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: DropdownButtonFormField<String>(
-              key: ValueKey(_filter),
-              initialValue: _filter,
-              decoration: const InputDecoration(
-                labelText: 'Filter Appointments',
-                border: OutlineInputBorder(),
-              ),
-              items:
-                  [
-                    'All',
-                    'Pending',
-                    'Approved',
-                    'Completed',
-                    'Rejected',
-                    'Cancelled',
-                  ].map((status) {
-                    return DropdownMenuItem<String>(
-                      value: status,
-                      child: Text(status),
-                    );
-                  }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    _filter = value;
-                  });
-                }
-              },
+                      if (!snapshot.hasData) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+
+                      final appointments = snapshot.data!.docs
+                          .map(AppointmentModel.fromFirestore)
+                          .where(
+                            (appointment) =>
+                                _filter == 'All' ||
+                                appointment.status == _filter.toLowerCase(),
+                          )
+                          .toList();
+
+                      appointments.sort(
+                        (a, b) => b.appointmentDateTime.compareTo(
+                          a.appointmentDateTime,
+                        ),
+                      );
+
+                      if (appointments.isEmpty) {
+                        return _empty();
+                      }
+
+                      return ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                        itemCount: appointments.length,
+                        itemBuilder: (context, index) {
+                          return _appointmentCard(appointments[index]);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
-
-          Expanded(
-            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: _appointmentsStream,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Text(
-                        'Unable to load appointments:\n'
-                        '${snapshot.error}',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  );
-                }
-
-                if (!snapshot.hasData) {
-                  return const Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
-                  );
-                }
-
-                final appointments = snapshot.data!.docs
-                    .map(AppointmentModel.fromFirestore)
-                    .where((appointment) {
-                      return _filter == 'All' ||
-                          appointment.status == _filter.toLowerCase();
-                    })
-                    .toList();
-
-                appointments.sort((a, b) {
-                  if (a.isFinished != b.isFinished) {
-                    return a.isFinished ? 1 : -1;
-                  }
-
-                  if (a.isFinished) {
-                    return b.appointmentDateTime.compareTo(
-                      a.appointmentDateTime,
-                    );
-                  }
-
-                  return a.appointmentDateTime.compareTo(b.appointmentDateTime);
-                });
-
-                if (appointments.isEmpty) {
-                  return const Center(child: Text('No appointments found.'));
-                }
-
-                return ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: appointments.length,
-                  itemBuilder: (context, index) {
-                    return _appointmentCard(appointments[index]);
-                  },
-                );
-              },
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
